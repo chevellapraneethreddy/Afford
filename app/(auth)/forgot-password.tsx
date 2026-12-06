@@ -5,19 +5,20 @@ import {
   Platform,
   StyleSheet,
   Text,
-  TextInput,
   TouchableOpacity,
   View,
 } from 'react-native';
 import { SafeAreaView } from 'react-native-safe-area-context';
 import { router } from 'expo-router';
 import { ArrowLeft, KeyRound, Mail } from 'lucide-react-native';
-import { useAuth } from '@/context/AuthContext';
+import { InputField } from '@/components/InputField';
+import { TealButton } from '@/components/TealButton';
+import { DesignTokens } from '@/constants/Colors';
 import { useTheme } from '@/context/ThemeContext';
 import { isSupabaseConfigured, supabase } from '@/lib/supabase';
 
 export default function ForgotPasswordScreen() {
-  const { colors } = useTheme();
+  const { colors, isDark } = useTheme();
   const [email, setEmail] = useState('');
   const [isLoading, setIsLoading] = useState(false);
 
@@ -51,41 +52,46 @@ export default function ForgotPasswordScreen() {
         behavior={Platform.OS === 'ios' ? 'padding' : undefined}
         style={styles.container}
       >
-        <TouchableOpacity onPress={() => router.back()} style={styles.backBtn}>
-          <ArrowLeft size={22} color={colors.text} />
+        <TouchableOpacity
+          onPress={() => router.back()}
+          style={[styles.backBtn, { backgroundColor: colors.card, borderColor: colors.border }]}
+        >
+          <ArrowLeft size={20} color={colors.text} />
         </TouchableOpacity>
 
         <View style={styles.content}>
-          <View style={styles.iconCircle}>
-            <KeyRound size={28} color="#F43F5E" />
+          <View style={[styles.iconCircle, { backgroundColor: colors.mint }]}>
+            <KeyRound size={28} color={colors.tint} />
           </View>
           <Text style={[styles.title, { color: colors.text }]}>Reset Password</Text>
           <Text style={[styles.subtitle, { color: colors.textSecondary }]}>
             Enter your email address and we will send you a link to securely recover your account.
           </Text>
 
-          <View style={[styles.inputWrapper, { backgroundColor: colors.inputBackground, borderColor: colors.border }]}>
-            <Mail size={18} color={colors.textSecondary} />
-            <TextInput
+          <View
+            style={[
+              styles.card,
+              { backgroundColor: colors.card, borderColor: colors.border },
+              isDark ? DesignTokens.shadow.cardDark : DesignTokens.shadow.cardLight,
+            ]}
+          >
+            <InputField
+              icon={<Mail size={18} color={colors.tint} />}
               placeholder="Your registered email"
-              placeholderTextColor={colors.textMuted}
               value={email}
               onChangeText={setEmail}
               keyboardType="email-address"
               autoCapitalize="none"
-              style={[styles.input, { color: colors.text }]}
+            />
+
+            <TealButton
+              title={isLoading ? 'Sending...' : 'Send Recovery Link'}
+              onPress={handleReset}
+              loading={isLoading}
+              fullWidth
+              size="lg"
             />
           </View>
-
-          <TouchableOpacity
-            onPress={handleReset}
-            disabled={isLoading}
-            style={[styles.primaryBtn, { backgroundColor: colors.tint, opacity: isLoading ? 0.7 : 1 }]}
-          >
-            <Text style={styles.primaryBtnText}>
-              {isLoading ? 'Sending...' : 'Send Recovery Link'}
-            </Text>
-          </TouchableOpacity>
         </View>
       </KeyboardAvoidingView>
     </SafeAreaView>
@@ -98,63 +104,46 @@ const styles = StyleSheet.create({
   },
   container: {
     flex: 1,
-    padding: 24,
+    padding: 20,
   },
   backBtn: {
-    padding: 4,
-    alignSelf: 'flex-start',
+    width: 38,
+    height: 38,
+    borderRadius: 14,
+    borderWidth: 1,
+    alignItems: 'center',
+    justifyContent: 'center',
   },
   content: {
     flex: 1,
     justifyContent: 'center',
-    gap: 16,
+    gap: 14,
   },
   iconCircle: {
-    width: 60,
-    height: 60,
-    borderRadius: 30,
-    backgroundColor: 'rgba(244,63,94,0.15)',
+    width: 64,
+    height: 64,
+    borderRadius: 22,
     alignItems: 'center',
     justifyContent: 'center',
     alignSelf: 'center',
-    marginBottom: 8,
+    marginBottom: 4,
   },
   title: {
     fontSize: 24,
-    fontWeight: '800',
+    fontWeight: '900',
     textAlign: 'center',
   },
   subtitle: {
-    fontSize: 13,
+    fontSize: 13.5,
     textAlign: 'center',
-    lineHeight: 19,
-    paddingHorizontal: 20,
-    marginBottom: 8,
-  },
-  inputWrapper: {
-    flexDirection: 'row',
-    alignItems: 'center',
+    lineHeight: 20,
     paddingHorizontal: 16,
-    paddingVertical: 12,
-    borderRadius: 16,
+    marginBottom: 6,
+  },
+  card: {
+    borderRadius: 24,
     borderWidth: 1,
-    gap: 12,
-  },
-  input: {
-    flex: 1,
-    fontSize: 14,
-  },
-  primaryBtn: {
-    paddingVertical: 15,
-    borderRadius: 16,
-    alignItems: 'center',
-    justifyContent: 'center',
-    marginTop: 8,
-  },
-  primaryBtnText: {
-    color: '#FFFFFF',
-    fontSize: 15,
-    fontWeight: '800',
+    padding: 18,
+    gap: 14,
   },
 });
-

@@ -1,6 +1,5 @@
 import React, { useState } from 'react';
 import {
-  Image,
   StyleSheet,
   Text,
   TextInput,
@@ -8,16 +7,17 @@ import {
   View,
 } from 'react-native';
 import { LinearGradient } from 'expo-linear-gradient';
-import { HeartHandshake, MessageCircle, Send, Sparkles } from 'lucide-react-native';
-import { BrandColors } from '@/constants/Colors';
+import { Send, Sparkles } from 'lucide-react-native';
+import { BrandColors, DesignTokens } from '@/constants/Colors';
 import { useAuth } from '@/context/AuthContext';
 import { useTheme } from '@/context/ThemeContext';
+import { TealButton } from './TealButton';
 
-const EMOTIONAL_TAGS = ['Grateful', '🌅 Nostalgic', '❤️ Warm', '☕ Peaceful', '😂 Smiling'];
+const EMOTIONAL_TAGS = ['Grateful', '🌅 Nostalgic', '💚 Warm', '☕ Peaceful', '😊 Smiling'];
 
 export const DailyPromptCard: React.FC = () => {
   const { colors, isDark } = useTheme();
-  const { dailyPrompt, submitDailyPrompt, user } = useAuth();
+  const { dailyPrompt, submitDailyPrompt } = useAuth();
   const [inputText, setInputText] = useState(dailyPrompt.myResponse || '');
   const [isEditing, setIsEditing] = useState(false);
 
@@ -37,44 +37,54 @@ export const DailyPromptCard: React.FC = () => {
         styles.card,
         {
           backgroundColor: colors.card,
-          borderColor: isDark ? 'rgba(244, 63, 94, 0.22)' : 'rgba(244, 63, 94, 0.15)',
+          borderColor: colors.border,
         },
+        isDark ? DesignTokens.shadow.cardDark : DesignTokens.shadow.cardLight,
       ]}
     >
       <LinearGradient
-        colors={BrandColors.coralGradient}
+        colors={isDark ? BrandColors.darkTealGradient : BrandColors.tealGradient}
         start={{ x: 0, y: 0 }}
         end={{ x: 1, y: 0 }}
         style={styles.topAccentBar}
       />
 
-      {/* Category & Badge */}
+      {/* Category & Status Badge */}
       <View style={styles.headerRow}>
-        <View style={[styles.badge, { backgroundColor: isDark ? 'rgba(244, 63, 94, 0.15)' : 'rgba(244, 63, 94, 0.1)' }]}>
+        <View style={[styles.badge, { backgroundColor: colors.mint }]}>
           <Sparkles size={11} color={colors.tint} />
-          <Text style={[styles.badgeText, { color: colors.tint }]}>
+          <Text
+            style={[
+              styles.badgeText,
+              { color: isDark ? BrandColors.darkMintAccent : BrandColors.deepTeal },
+            ]}
+          >
             DAILY EMOTIONAL PROMPT
           </Text>
         </View>
 
-        {/* Friend Reflections Badge */}
-        <View style={styles.participantsBadge}>
-          <Text style={[styles.participantsText, { color: colors.textSecondary }]}>
-            {dailyPrompt.myResponse ? 'Answered today ✨' : 'Reflect with friends today'}
-          </Text>
-        </View>
+        <Text style={[styles.participantsText, { color: colors.textSecondary }]}>
+          {dailyPrompt.myResponse ? 'Answered today ✨' : 'Reflect today'}
+        </Text>
       </View>
 
       {/* Prompt Question */}
       <Text style={[styles.promptQuestion, { color: colors.text }]}>
-        "{dailyPrompt.promptText}"
+        &ldquo;{dailyPrompt.promptText}&rdquo;
       </Text>
 
       {/* Answer status or input */}
       {dailyPrompt.myResponse && !isEditing ? (
-        <View style={[styles.myResponseBox, { backgroundColor: isDark ? '#111420' : '#FFF5F6', borderColor: colors.border }]}>
+        <View
+          style={[
+            styles.myResponseBox,
+            { backgroundColor: colors.lightMint, borderColor: colors.border },
+          ]}
+        >
           <View style={styles.myResponseHeader}>
-            <Text style={[styles.myResponseLabel, { color: colors.tint }]}>Your reflection:</Text>
+            <Text style={[styles.myResponseLabel, { color: colors.tint }]}>
+              Your reflection
+            </Text>
             <TouchableOpacity onPress={() => setIsEditing(true)} style={styles.editBtn}>
               <Text style={[styles.editText, { color: colors.textSecondary }]}>Edit</Text>
             </TouchableOpacity>
@@ -85,7 +95,6 @@ export const DailyPromptCard: React.FC = () => {
         </View>
       ) : (
         <View style={styles.inputContainer}>
-          {/* Quick Emotional Mood Chips */}
           <View style={styles.chipsRow}>
             {EMOTIONAL_TAGS.map((tag, idx) => (
               <TouchableOpacity
@@ -94,12 +103,14 @@ export const DailyPromptCard: React.FC = () => {
                 style={[
                   styles.moodChip,
                   {
-                    backgroundColor: isDark ? '#191D2C' : '#F5EFF1',
+                    backgroundColor: colors.lightMint,
                     borderColor: colors.border,
                   },
                 ]}
               >
-                <Text style={[styles.moodChipText, { color: colors.textSecondary }]}>{tag}</Text>
+                <Text style={[styles.moodChipText, { color: colors.textSecondary }]}>
+                  {tag}
+                </Text>
               </TouchableOpacity>
             ))}
           </View>
@@ -113,30 +124,22 @@ export const DailyPromptCard: React.FC = () => {
             style={[
               styles.textInput,
               {
-                backgroundColor: isDark ? '#10121C' : '#FFFFFF',
+                backgroundColor: colors.inputBackground,
                 color: colors.text,
                 borderColor: colors.border,
               },
             ]}
           />
-          <TouchableOpacity
-            onPress={handleSubmit}
-            disabled={!inputText.trim()}
-            style={[
-              styles.submitBtn,
-              { opacity: inputText.trim() ? 1 : 0.5 },
-            ]}
-          >
-            <LinearGradient
-              colors={BrandColors.coralGradient}
-              start={{ x: 0, y: 0 }}
-              end={{ x: 1, y: 0 }}
-              style={styles.submitGradient}
-            >
-              <Send size={14} color="#FFFFFF" />
-              <Text style={styles.submitBtnText}>Share Reflection</Text>
-            </LinearGradient>
-          </TouchableOpacity>
+
+          <View style={styles.submitRow}>
+            <TealButton
+              title="Share Reflection"
+              onPress={handleSubmit}
+              disabled={!inputText.trim()}
+              size="sm"
+              icon={<Send size={13} color="#FFFFFF" />}
+            />
+          </View>
         </View>
       )}
     </View>
@@ -146,17 +149,12 @@ export const DailyPromptCard: React.FC = () => {
 const styles = StyleSheet.create({
   card: {
     marginHorizontal: 16,
-    marginVertical: 10,
+    marginVertical: 8,
     padding: 18,
-    borderRadius: 24,
+    borderRadius: 22,
     borderWidth: 1,
     overflow: 'hidden',
     position: 'relative',
-    shadowColor: '#F43F5E',
-    shadowOffset: { width: 0, height: 4 },
-    shadowOpacity: 0.12,
-    shadowRadius: 10,
-    elevation: 4,
   },
   topAccentBar: {
     position: 'absolute',
@@ -175,38 +173,23 @@ const styles = StyleSheet.create({
     flexDirection: 'row',
     alignItems: 'center',
     gap: 5,
-    paddingHorizontal: 8,
+    paddingHorizontal: 9,
     paddingVertical: 4,
-    borderRadius: 12,
+    borderRadius: 999,
   },
   badgeText: {
     fontSize: 9.5,
     fontWeight: '800',
-    letterSpacing: 0.8,
-  },
-  participantsBadge: {
-    flexDirection: 'row',
-    alignItems: 'center',
-    gap: 6,
-  },
-  avatarStack: {
-    flexDirection: 'row',
-    alignItems: 'center',
-  },
-  stackAvatar: {
-    width: 20,
-    height: 20,
-    borderRadius: 10,
-    borderWidth: 1.5,
+    letterSpacing: 0.7,
   },
   participantsText: {
-    fontSize: 11,
+    fontSize: 11.5,
     fontWeight: '600',
   },
   promptQuestion: {
-    fontSize: 16,
+    fontSize: 15.5,
     fontWeight: '700',
-    lineHeight: 23,
+    lineHeight: 22,
     marginBottom: 12,
   },
   inputContainer: {
@@ -216,16 +199,15 @@ const styles = StyleSheet.create({
     flexDirection: 'row',
     flexWrap: 'wrap',
     gap: 6,
-    marginBottom: 2,
   },
   moodChip: {
-    paddingHorizontal: 9,
-    paddingVertical: 4,
-    borderRadius: 14,
+    paddingHorizontal: 10,
+    paddingVertical: 5,
+    borderRadius: 999,
     borderWidth: 1,
   },
   moodChipText: {
-    fontSize: 11,
+    fontSize: 11.5,
     fontWeight: '600',
   },
   textInput: {
@@ -233,26 +215,11 @@ const styles = StyleSheet.create({
     borderRadius: 16,
     paddingHorizontal: 14,
     paddingVertical: 10,
-    fontSize: 13,
-    minHeight: 52,
+    fontSize: 13.5,
+    minHeight: 54,
   },
-  submitBtn: {
-    borderRadius: 14,
-    overflow: 'hidden',
-    alignSelf: 'flex-end',
-  },
-  submitGradient: {
-    flexDirection: 'row',
-    alignItems: 'center',
-    justifyContent: 'center',
-    gap: 6,
-    paddingVertical: 9,
-    paddingHorizontal: 16,
-  },
-  submitBtnText: {
-    color: '#FFFFFF',
-    fontSize: 12.5,
-    fontWeight: '800',
+  submitRow: {
+    alignItems: 'flex-end',
   },
   myResponseBox: {
     padding: 14,
@@ -266,7 +233,7 @@ const styles = StyleSheet.create({
     marginBottom: 4,
   },
   myResponseLabel: {
-    fontSize: 11,
+    fontSize: 11.5,
     fontWeight: '800',
     letterSpacing: 0.3,
   },
@@ -278,7 +245,7 @@ const styles = StyleSheet.create({
     paddingHorizontal: 4,
   },
   editText: {
-    fontSize: 11,
+    fontSize: 11.5,
     fontWeight: '700',
   },
 });

@@ -3,15 +3,19 @@ import {
   Alert,
   KeyboardAvoidingView,
   Platform,
+  ScrollView,
   StyleSheet,
   Text,
-  TextInput,
   TouchableOpacity,
   View,
 } from 'react-native';
+import { LinearGradient } from 'expo-linear-gradient';
 import { SafeAreaView } from 'react-native-safe-area-context';
 import { router } from 'expo-router';
 import { Heart, Lock, Mail, Sparkles } from 'lucide-react-native';
+import { InputField } from '@/components/InputField';
+import { TealButton } from '@/components/TealButton';
+import { BrandColors, DesignTokens } from '@/constants/Colors';
 import { useAuth } from '@/context/AuthContext';
 import { useTheme } from '@/context/ThemeContext';
 
@@ -53,50 +57,52 @@ export default function LoginScreen() {
         behavior={Platform.OS === 'ios' ? 'padding' : undefined}
         style={styles.keyboardContainer}
       >
-        <View style={styles.content}>
+        <ScrollView
+          contentContainerStyle={styles.content}
+          showsVerticalScrollIndicator={false}
+          keyboardShouldPersistTaps="handled"
+        >
           {/* Brand Logo & Tagline */}
           <View style={styles.brandContainer}>
-            <View style={[styles.logoCircle, { backgroundColor: 'rgba(244,63,94,0.15)' }]}>
-              <Heart size={38} color="#F43F5E" fill="#F43F5E" />
-            </View>
+            <LinearGradient
+              colors={isDark ? BrandColors.darkTealGradient : BrandColors.tealGradient}
+              style={styles.logoCircle}
+            >
+              <Heart size={34} color="#FFFFFF" fill="#FFFFFF" />
+            </LinearGradient>
             <Text style={[styles.brandTitle, { color: colors.text }]}>
-              AFF<Text style={{ color: colors.tint }}>ORD</Text>
+              Afford
             </Text>
             <Text style={[styles.brandTagline, { color: colors.textSecondary }]}>
-              Emotional connections & memories where every touch matters.
+              Keep the spark alive with real connections and meaningful memories.
             </Text>
           </View>
 
-          {/* Form Fields */}
-          <View style={styles.formContainer}>
-            {/* Email */}
-            <View style={[styles.inputWrapper, { backgroundColor: colors.inputBackground, borderColor: colors.border }]}>
-              <Mail size={18} color={colors.textSecondary} />
-              <TextInput
-                placeholder="Email address"
-                placeholderTextColor={colors.textMuted}
-                value={email}
-                onChangeText={setEmail}
-                keyboardType="email-address"
-                autoCapitalize="none"
-                style={[styles.input, { color: colors.text }]}
-              />
-            </View>
+          {/* Form Card */}
+          <View
+            style={[
+              styles.formCard,
+              { backgroundColor: colors.card, borderColor: colors.border },
+              isDark ? DesignTokens.shadow.cardDark : DesignTokens.shadow.cardLight,
+            ]}
+          >
+            <InputField
+              icon={<Mail size={18} color={colors.tint} />}
+              placeholder="Email address"
+              value={email}
+              onChangeText={setEmail}
+              keyboardType="email-address"
+              autoCapitalize="none"
+            />
 
-            {/* Password */}
-            <View style={[styles.inputWrapper, { backgroundColor: colors.inputBackground, borderColor: colors.border }]}>
-              <Lock size={18} color={colors.textSecondary} />
-              <TextInput
-                placeholder="Password"
-                placeholderTextColor={colors.textMuted}
-                value={password}
-                onChangeText={setPassword}
-                secureTextEntry
-                style={[styles.input, { color: colors.text }]}
-              />
-            </View>
+            <InputField
+              icon={<Lock size={18} color={colors.tint} />}
+              placeholder="Password"
+              value={password}
+              onChangeText={setPassword}
+              secureTextEntry
+            />
 
-            {/* Forgot Password link */}
             <TouchableOpacity
               onPress={() => router.push('/(auth)/forgot-password')}
               style={styles.forgotBtn}
@@ -106,27 +112,22 @@ export default function LoginScreen() {
               </Text>
             </TouchableOpacity>
 
-            {/* Sign In Button */}
-            <TouchableOpacity
+            <TealButton
+              title={isLoading ? 'Signing in...' : 'Sign In'}
               onPress={handleLogin}
-              disabled={isLoading}
-              style={[styles.primaryBtn, { backgroundColor: colors.tint, opacity: isLoading ? 0.7 : 1 }]}
-            >
-              <Text style={styles.primaryBtnText}>
-                {isLoading ? 'Signing in...' : 'Sign In'}
-              </Text>
-            </TouchableOpacity>
+              loading={isLoading}
+              fullWidth
+              size="lg"
+            />
 
-            {/* Quick Demo Access Button */}
-            <TouchableOpacity
+            <TealButton
+              title="Instant Demo Access"
+              variant="mint"
               onPress={handleQuickDemo}
-              style={[styles.demoBtn, { borderColor: colors.border, backgroundColor: isDark ? '#1C1929' : '#FFF1F2' }]}
-            >
-              <Sparkles size={16} color={colors.tint} />
-              <Text style={[styles.demoBtnText, { color: colors.tint }]}>
-                Instant Demo Access (Explore Full App)
-              </Text>
-            </TouchableOpacity>
+              fullWidth
+              size="md"
+              icon={<Sparkles size={15} color={isDark ? BrandColors.darkMintAccent : BrandColors.deepTeal} />}
+            />
           </View>
 
           {/* Register Link */}
@@ -140,7 +141,7 @@ export default function LoginScreen() {
               </Text>
             </TouchableOpacity>
           </View>
-        </View>
+        </ScrollView>
       </KeyboardAvoidingView>
     </SafeAreaView>
   );
@@ -154,10 +155,11 @@ const styles = StyleSheet.create({
     flex: 1,
   },
   content: {
-    flex: 1,
-    paddingHorizontal: 24,
+    flexGrow: 1,
+    paddingHorizontal: 20,
+    paddingVertical: 32,
     justifyContent: 'center',
-    gap: 32,
+    gap: 24,
   },
   brandContainer: {
     alignItems: 'center',
@@ -166,7 +168,7 @@ const styles = StyleSheet.create({
   logoCircle: {
     width: 72,
     height: 72,
-    borderRadius: 36,
+    borderRadius: 24,
     alignItems: 'center',
     justifyContent: 'center',
     marginBottom: 4,
@@ -174,66 +176,25 @@ const styles = StyleSheet.create({
   brandTitle: {
     fontSize: 32,
     fontWeight: '900',
-    letterSpacing: 3,
+    letterSpacing: -0.5,
   },
   brandTagline: {
-    fontSize: 13,
+    fontSize: 13.5,
     textAlign: 'center',
     maxWidth: 280,
-    lineHeight: 18,
+    lineHeight: 19,
   },
-  formContainer: {
-    gap: 14,
-  },
-  inputWrapper: {
-    flexDirection: 'row',
-    alignItems: 'center',
-    paddingHorizontal: 16,
-    paddingVertical: 12,
-    borderRadius: 16,
+  formCard: {
+    borderRadius: 24,
     borderWidth: 1,
-    gap: 12,
-  },
-  input: {
-    flex: 1,
-    fontSize: 14,
+    padding: 18,
+    gap: 14,
   },
   forgotBtn: {
     alignSelf: 'flex-end',
   },
   forgotText: {
-    fontSize: 12,
-    fontWeight: '600',
-  },
-  primaryBtn: {
-    paddingVertical: 15,
-    borderRadius: 16,
-    alignItems: 'center',
-    justifyContent: 'center',
-    marginTop: 4,
-    shadowColor: '#F43F5E',
-    shadowOffset: { width: 0, height: 4 },
-    shadowOpacity: 0.3,
-    shadowRadius: 8,
-    elevation: 3,
-  },
-  primaryBtnText: {
-    color: '#FFFFFF',
-    fontSize: 15,
-    fontWeight: '800',
-    letterSpacing: 0.5,
-  },
-  demoBtn: {
-    flexDirection: 'row',
-    alignItems: 'center',
-    justifyContent: 'center',
-    gap: 8,
-    paddingVertical: 13,
-    borderRadius: 16,
-    borderWidth: 1,
-  },
-  demoBtnText: {
-    fontSize: 13,
+    fontSize: 12.5,
     fontWeight: '700',
   },
   bottomLinkRow: {
@@ -242,10 +203,10 @@ const styles = StyleSheet.create({
     justifyContent: 'center',
   },
   bottomLinkText: {
-    fontSize: 13,
+    fontSize: 13.5,
   },
   registerLink: {
-    fontSize: 13,
-    fontWeight: '700',
+    fontSize: 13.5,
+    fontWeight: '800',
   },
 });

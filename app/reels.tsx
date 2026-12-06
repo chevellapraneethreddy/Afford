@@ -15,8 +15,8 @@ import { SafeAreaView } from 'react-native-safe-area-context';
 import { useVideoPlayer, VideoView } from 'expo-video';
 import * as Haptics from 'expo-haptics';
 import { router } from 'expo-router';
-import { ArrowLeft, Heart, MessageCircle, Music, Send, ShieldCheck, UserCheck, UserPlus, Video, Volume2, VolumeX } from 'lucide-react-native';
-import { BrandColors } from '@/constants/Colors';
+import { ArrowLeft, Heart, MessageCircle, Music, Send, ShieldCheck, Video, Volume2, VolumeX } from 'lucide-react-native';
+import Colors, { BrandColors } from '@/constants/Colors';
 import { useAuth } from '@/context/AuthContext';
 
 interface ViewableItemInfo {
@@ -155,8 +155,8 @@ export default function ReelsScreen() {
           >
             <Heart
               size={30}
-              color={isLiked ? '#F43F5E' : '#FFFFFF'}
-              fill={isLiked ? '#F43F5E' : 'none'}
+              color={isLiked ? BrandColors.primaryTeal : '#FFFFFF'}
+              fill={isLiked ? BrandColors.primaryTeal : 'none'}
             />
             <Text style={styles.actionCount}>
               {item.likesCount + (isLiked ? 1 : 0)}
@@ -187,7 +187,7 @@ export default function ReelsScreen() {
           <View style={styles.creatorRow}>
             <Image source={{ uri: item.creator.avatarUrl }} style={styles.creatorAvatar} />
             <Text style={styles.creatorName}>{item.creator.displayName}</Text>
-            {item.creator.isVerified && <ShieldCheck size={14} color="#3B82F6" />}
+            {item.creator.isVerified && <ShieldCheck size={14} color={BrandColors.primaryTeal} />}
 
             <TouchableOpacity
               onPress={() => toggleFollow(item.creator.id)}
@@ -361,7 +361,7 @@ const styles = StyleSheet.create({
     paddingHorizontal: 12,
     paddingVertical: 5,
     borderRadius: 14,
-    backgroundColor: '#F43F5E',
+    backgroundColor: BrandColors.primaryTeal,
   },
   followingBtn: {
     backgroundColor: 'rgba(255,255,255,0.2)',
@@ -395,7 +395,7 @@ const styles = StyleSheet.create({
     alignItems: 'center',
     justifyContent: 'center',
     paddingHorizontal: 32,
-    backgroundColor: '#0A0C14',
+    backgroundColor: Colors.dark.background,
   },
   emptyIconCircle: {
     width: 72,

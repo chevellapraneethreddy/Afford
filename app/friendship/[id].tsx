@@ -1,8 +1,6 @@
 import React, { useMemo, useState } from 'react';
 import {
-  FlatList,
   Image,
-  SafeAreaView,
   ScrollView,
   Share,
   StyleSheet,
@@ -11,12 +9,12 @@ import {
   View,
 } from 'react-native';
 import { LinearGradient } from 'expo-linear-gradient';
+import { SafeAreaView } from 'react-native-safe-area-context';
 import { router, useLocalSearchParams } from 'expo-router';
 import {
   ArrowLeft,
   Calendar,
   Camera,
-  ChevronRight,
   Flame,
   Heart,
   MessageCircle,
@@ -28,10 +26,11 @@ import {
 } from 'lucide-react-native';
 import { MilestoneCelebrationModal } from '@/components/MilestoneCelebrationModal';
 import { MissYouGesture } from '@/components/MissYouGesture';
-import { BrandColors } from '@/constants/Colors';
+import { ProfileAvatar } from '@/components/ProfileAvatar';
+import { TealButton } from '@/components/TealButton';
+import { BrandColors, DesignTokens } from '@/constants/Colors';
 import { useAuth } from '@/context/AuthContext';
 import { useTheme } from '@/context/ThemeContext';
-import { INITIAL_FRIENDS } from '@/lib/mockData';
 import { FriendshipMilestone, Message, UserProfile } from '@/types';
 
 export default function FriendshipProfileScreen() {
@@ -39,6 +38,7 @@ export default function FriendshipProfileScreen() {
   const { colors, isDark } = useTheme();
   const {
     user,
+    allUsers,
     conversations,
     messages,
     missYouHistory,
@@ -49,9 +49,10 @@ export default function FriendshipProfileScreen() {
     clearMilestoneCelebration,
   } = useAuth();
 
-  const [activeTab, setActiveTab] = useState<'memories' | 'questions' | 'milestones'>('memories');
+  const [activeTab, setActiveTab] = useState<'memories' | 'questions' | 'milestones'>(
+    'memories'
+  );
 
-  // Find the conversation and friend profile
   const conversation = useMemo(() => {
     return (
       conversations.find((c) => c.otherUser?.id === id || c.id === id) ||
@@ -61,80 +62,88 @@ export default function FriendshipProfileScreen() {
 
   const friend: UserProfile = useMemo(() => {
     if (conversation?.otherUser) return conversation.otherUser;
-    const found = INITIAL_FRIENDS.find((f) => f.id === id);
+    const found = (allUsers || []).find((u) => u.id === id || u.username === id);
     if (found) return found;
     return {
-      ...INITIAL_FRIENDS[0],
-      id: id || 'usr_unknown',
+      id: id || 'usr_friend',
+      username: 'friend',
       displayName: 'Close Friend',
+      avatarUrl: '',
+      bio: '',
+      isPrivate: false,
+      missYouNotificationsEnabled: true,
+      streakNotificationsEnabled: true,
+      isVerified: false,
+      followersCount: 0,
+      followingCount: 0,
+      missYouSentCount: 0,
+      missYouReceivedCount: 0,
+      createdAt: new Date().toISOString(),
     };
-  }, [conversation, id]);
+  }, [conversation, allUsers, id]);
 
   const conversationMessages: Message[] = useMemo(() => {
     if (!conversation?.id) return [];
     return messages[conversation.id] || [];
-  }, [conversation?.id, messages]);
+  }, [conversation, messages]);
 
-  // Extract shared photos
   const sharedPhotos = useMemo(() => {
     return conversationMessages
       .filter((m) => m.mediaType === 'image' && m.mediaUrl)
       .map((m) => ({ id: m.id, url: m.mediaUrl!, timestamp: m.createdAt }));
   }, [conversationMessages]);
 
-  // Extract shared voice postcards
   const sharedVoices = useMemo(() => {
     return conversationMessages
       .filter((m) => m.mediaType === 'voice')
-      .map((m) => ({ id: m.id, text: m.content, timestamp: m.createdAt, senderId: m.senderId }));
+      .map((m) => ({
+        id: m.id,
+        text: m.content,
+        timestamp: m.createdAt,
+        senderId: m.senderId,
+      }));
   }, [conversationMessages]);
 
-  // Calculate mutual Miss You stats
   const totalSentToFriend = useMemo(() => {
     return missYouHistory.filter((ev) => ev.recipientId === friend.id).length;
   }, [missYouHistory, friend.id]);
 
-  const totalReceivedFromFriend = useMemo(() => {
-    return missYouHistory.filter((ev) => ev.senderId === friend.id).length;
-  }, [missYouHistory, friend.id]);
-
   const todaySentToFriend = useMemo(() => {
-    return missYouHistory.filter((ev) => ev.recipientId === friend.id && ev.isToday).length;
+    return missYouHistory.filter((ev) => ev.recipientId === friend.id && ev.isToday)
+      .length;
   }, [missYouHistory, friend.id]);
 
-  const streakDays = conversation?.streakDays || 42;
-  const milestone: FriendshipMilestone = conversation?.milestone || {
-    days: 30,
-    title: 'Silver Streak',
-    description: '30 consecutive days of meaningful connection',
-    badge: '🥈',
-    tier: 'silver',
-    unlockedAt: 'Yesterday',
-  };
+  const streakDays = conversation?.streakDays || 0;
+  const milestone: FriendshipMilestone | undefined = conversation?.milestone;
 
   const handleShareFriendship = async () => {
     try {
       await Share.share({
-        title: `Friendship with ${friend.displayName}`,
-        message: `We've been staying close on AFFORD for ${streakDays} days! We've sent ${conversation?.missYouCount || 28} Miss You signals to each other. ❤️`,
+        title: `Bond with ${friend.displayName}`,
+        message: `Staying close with ${friend.displayName} on AFFORD! ${
+          conversation?.missYouCount || totalSentToFriend
+        } Miss You signals shared.`,
       });
-    } catch {
-      // Dismissed
-    }
+    } catch {}
   };
 
-  // Shared connection questions
   const friendQuestions = useMemo(() => {
-    return connectionQuestions.filter((q) => q.partnerUser?.id === friend.id || q.answeredByMe);
+    return connectionQuestions.filter(
+      (q) => q.partnerUser?.id === friend.id || q.answeredByMe
+    );
   }, [connectionQuestions, friend.id]);
 
   return (
     <SafeAreaView style={[styles.safeArea, { backgroundColor: colors.background }]}>
-      {/* Top Header */}
-      <View style={[styles.header, { borderBottomColor: colors.border }]}>
+      <View
+        style={[
+          styles.header,
+          { backgroundColor: colors.background, borderBottomColor: colors.border },
+        ]}
+      >
         <TouchableOpacity
           onPress={() => router.back()}
-          style={[styles.headerBtn, { backgroundColor: colors.inputBackground }]}
+          style={[styles.headerBtn, { backgroundColor: colors.card, borderColor: colors.border }]}
           accessibilityRole="button"
           accessibilityLabel="Go back"
         >
@@ -142,64 +151,66 @@ export default function FriendshipProfileScreen() {
         </TouchableOpacity>
 
         <View style={styles.headerTitleWrap}>
-          <Text style={[styles.headerTitle, { color: colors.text }]}>Friendship Bond</Text>
-          <Text style={[styles.headerSubtitle, { color: colors.tint }]}>Feel closer. Even when apart.</Text>
+          <Text style={[styles.headerTitle, { color: colors.text }]}>
+            Connection Bond
+          </Text>
+          <Text style={[styles.headerSubtitle, { color: colors.tint }]}>
+            Keep the Spark Alive
+          </Text>
         </View>
 
         <TouchableOpacity
           onPress={handleShareFriendship}
-          style={[styles.headerBtn, { backgroundColor: colors.inputBackground }]}
+          style={[styles.headerBtn, { backgroundColor: colors.card, borderColor: colors.border }]}
           accessibilityRole="button"
-          accessibilityLabel="Share Friendship Bond"
+          accessibilityLabel="Share Connection Bond"
         >
           <Share2 size={18} color={colors.tint} />
         </TouchableOpacity>
       </View>
 
-      <ScrollView showsVerticalScrollIndicator={false} contentContainerStyle={styles.scrollContent}>
-        {/* HERO SECTION: Connected Avatars */}
+      <ScrollView
+        showsVerticalScrollIndicator={false}
+        contentContainerStyle={styles.scrollContent}
+      >
+        {/* Hero Card */}
         <LinearGradient
-          colors={
-            isDark
-              ? ['rgba(244,63,94,0.18)', 'rgba(124,58,237,0.12)', 'rgba(0,0,0,0)']
-              : ['#FFE4E6', '#F3E8FF', colors.background]
-          }
+          colors={[
+            isDark ? 'rgba(22, 184, 173, 0.16)' : colors.mint,
+            colors.background,
+          ]}
           style={styles.heroCard}
         >
           <View style={styles.avatarsRow}>
-            {/* User Avatar */}
             <View style={styles.avatarWrap}>
-              {user?.avatarUrl && !user.avatarUrl.includes('534528741775') ? (
-                <Image
-                  source={{ uri: user.avatarUrl }}
-                  style={styles.heroAvatar}
-                />
-              ) : (
-                <View style={[styles.heroAvatar, { backgroundColor: colors.inputBackground, alignItems: 'center', justifyContent: 'center' }]}>
-                  <Text style={{ fontSize: 24, fontWeight: '800', color: colors.tint }}>
-                    {(user?.displayName || user?.username || 'U').charAt(0).toUpperCase()}
-                  </Text>
-                </View>
-              )}
-              <Text style={[styles.heroAvatarLabel, { color: colors.textSecondary }]}>You</Text>
+              <ProfileAvatar
+                uri={user?.avatarUrl}
+                name={user?.displayName || 'You'}
+                size={72}
+                showRing
+              />
+              <Text style={[styles.heroAvatarLabel, { color: colors.textSecondary }]}>
+                You
+              </Text>
             </View>
 
-            {/* Glowing Connection Link */}
             <View style={styles.connectionNode}>
-              <View style={styles.nodeLine} />
-              <LinearGradient colors={BrandColors.coralGradient} style={styles.heartPulsePill}>
+              <View style={[styles.nodeLine, { backgroundColor: colors.tint }]} />
+              <LinearGradient
+                colors={isDark ? BrandColors.darkTealGradient : BrandColors.tealGradient}
+                style={styles.heartPulsePill}
+              >
                 <Heart size={18} color="#FFFFFF" fill="#FFFFFF" />
               </LinearGradient>
-              <View style={styles.nodeLine} />
+              <View style={[styles.nodeLine, { backgroundColor: colors.tint }]} />
             </View>
 
-            {/* Friend Avatar */}
             <View style={styles.avatarWrap}>
-              <Image
-                source={{
-                  uri: friend.avatarUrl || 'https://images.unsplash.com/photo-1507003211169-0a1dd7228f2d?w=400',
-                }}
-                style={styles.heroAvatar}
+              <ProfileAvatar
+                uri={friend.avatarUrl}
+                name={friend.displayName}
+                size={72}
+                showRing
               />
               <Text style={[styles.heroAvatarLabel, { color: colors.textSecondary }]}>
                 {friend.displayName.split(' ')[0]}
@@ -207,46 +218,49 @@ export default function FriendshipProfileScreen() {
             </View>
           </View>
 
-          {/* Bond Titles & Badges */}
           <Text style={[styles.friendDisplayName, { color: colors.text }]}>
             {friend.displayName}
           </Text>
-          <Text style={[styles.friendUsername, { color: colors.textMuted }]}>
+          <Text style={[styles.friendUsername, { color: colors.textSecondary }]}>
             @{friend.username}
           </Text>
 
-          {/* Mutual Connection Badge */}
           {conversation?.isMutualMissYou && (
-            <View style={styles.mutualPill}>
-              <Heart size={13} color="#FF4D8D" fill="#FF4D8D" />
-              <Text style={styles.mutualPillText}>Mutual Miss You Circle</Text>
-              <Sparkles size={12} color="#FFD700" />
+            <View
+              style={[
+                styles.mutualPill,
+                { backgroundColor: colors.mint, borderColor: colors.border },
+              ]}
+            >
+              <Heart size={13} color={colors.tint} fill={colors.tint} />
+              <Text style={[styles.mutualPillText, { color: colors.tint }]}>
+                Mutual Miss You Circle
+              </Text>
+              <Sparkles size={12} color={colors.tint} />
             </View>
           )}
 
-          {/* Milestone Badge Pill */}
           {milestone && (
             <TouchableOpacity
               onPress={() => triggerMilestoneCelebration(milestone, friend)}
               style={[
                 styles.milestonePill,
-                {
-                  backgroundColor: isDark ? 'rgba(245,158,11,0.2)' : '#FEF3C7',
-                  borderColor: 'rgba(245,158,11,0.4)',
-                },
+                { backgroundColor: colors.lightMint, borderColor: colors.border },
               ]}
-              accessibilityRole="button"
-              accessibilityLabel={`${milestone.title}. Tap to celebrate milestone.`}
             >
               <Text style={styles.milestoneBadgeEmoji}>{milestone.badge}</Text>
-              <Text style={[styles.milestonePillText, { color: isDark ? '#FCD34D' : '#B45309' }]}>
-                {milestone.title} ({streakDays}d Streak) • Tap to Celebrate
+              <Text style={[styles.milestonePillText, { color: colors.text }]}>
+                {milestone.title} ({streakDays}d Streak) • Celebrate
               </Text>
             </TouchableOpacity>
           )}
 
-          {/* Direct Tap Miss You Counter */}
-          <View style={styles.signatureSection}>
+          <View
+            style={[
+              styles.signatureSection,
+              { backgroundColor: colors.card, borderColor: colors.border },
+            ]}
+          >
             <Text style={[styles.signatureLabel, { color: colors.textSecondary }]}>
               SEND MISS YOU SIGNAL
             </Text>
@@ -254,7 +268,7 @@ export default function FriendshipProfileScreen() {
               <MissYouGesture
                 recipientId={friend.id}
                 recipientName={friend.displayName}
-                currentCount={conversation?.missYouCount || 28}
+                currentCount={conversation?.missYouCount || totalSentToFriend}
                 dailyCount={conversation?.dailyMissYouCount || todaySentToFriend}
                 isMutual={conversation?.isMutualMissYou || false}
                 conversationId={conversation?.id}
@@ -264,63 +278,104 @@ export default function FriendshipProfileScreen() {
                 <Text style={[styles.signaturePrompt, { color: colors.text }]}>
                   Tap heart to send Miss You
                 </Text>
-                <Text style={[styles.signatureSub, { color: colors.textMuted }]}>
-                  Instant vibration & real-time notification
+                <Text style={[styles.signatureSub, { color: colors.textSecondary }]}>
+                  Instant haptic & real-time notification
                 </Text>
               </View>
             </View>
           </View>
         </LinearGradient>
 
-        {/* 4-STAT GRID */}
+        {/* Stats Grid */}
         <View style={styles.statsGrid}>
-          {/* Card 1: Streak */}
-          <View style={[styles.statCard, { backgroundColor: colors.card, borderColor: colors.border }]}>
+          <View
+            style={[
+              styles.statCard,
+              { backgroundColor: colors.card, borderColor: colors.border },
+              isDark ? DesignTokens.shadow.cardDark : DesignTokens.shadow.cardLight,
+            ]}
+          >
             <Flame size={20} color="#F59E0B" fill="#F59E0B" />
-            <Text style={[styles.statValue, { color: colors.text }]}>{streakDays} Days</Text>
-            <Text style={[styles.statLabel, { color: colors.textMuted }]}>Connection Streak</Text>
-          </View>
-
-          {/* Card 2: Lifetime Miss You */}
-          <View style={[styles.statCard, { backgroundColor: colors.card, borderColor: colors.border }]}>
-            <Heart size={20} color="#F43F5E" fill="#F43F5E" />
             <Text style={[styles.statValue, { color: colors.text }]}>
-              {conversation?.missYouCount || totalSentToFriend + 28}
+              {streakDays} Days
             </Text>
-            <Text style={[styles.statLabel, { color: colors.textMuted }]}>Lifetime Miss You</Text>
+            <Text style={[styles.statLabel, { color: colors.textSecondary }]}>
+              Connection Streak
+            </Text>
           </View>
 
-          {/* Card 3: Today's Signals */}
-          <View style={[styles.statCard, { backgroundColor: colors.card, borderColor: colors.border }]}>
-            <Sparkles size={20} color="#EC4899" />
+          <View
+            style={[
+              styles.statCard,
+              { backgroundColor: colors.card, borderColor: colors.border },
+              isDark ? DesignTokens.shadow.cardDark : DesignTokens.shadow.cardLight,
+            ]}
+          >
+            <Heart size={20} color={colors.tint} fill={colors.tint} />
+            <Text style={[styles.statValue, { color: colors.text }]}>
+              {conversation?.missYouCount || totalSentToFriend}
+            </Text>
+            <Text style={[styles.statLabel, { color: colors.textSecondary }]}>
+              Lifetime Miss You
+            </Text>
+          </View>
+
+          <View
+            style={[
+              styles.statCard,
+              { backgroundColor: colors.card, borderColor: colors.border },
+              isDark ? DesignTokens.shadow.cardDark : DesignTokens.shadow.cardLight,
+            ]}
+          >
+            <Sparkles size={20} color={colors.tint} />
             <Text style={[styles.statValue, { color: colors.text }]}>
               +{conversation?.dailyMissYouCount || todaySentToFriend} Today
             </Text>
-            <Text style={[styles.statLabel, { color: colors.textMuted }]}>Today's Signals</Text>
+            <Text style={[styles.statLabel, { color: colors.textSecondary }]}>
+              Today&apos;s Signals
+            </Text>
           </View>
 
-          {/* Card 4: Connection Anniversary */}
-          <View style={[styles.statCard, { backgroundColor: colors.card, borderColor: colors.border }]}>
-            <Calendar size={20} color="#8B5CF6" />
-            <Text style={[styles.statValue, { color: colors.text }]}>Oct 2025</Text>
-            <Text style={[styles.statLabel, { color: colors.textMuted }]}>Bond Established</Text>
+          <View
+            style={[
+              styles.statCard,
+              { backgroundColor: colors.card, borderColor: colors.border },
+              isDark ? DesignTokens.shadow.cardDark : DesignTokens.shadow.cardLight,
+            ]}
+          >
+            <Calendar size={20} color={colors.tint} />
+            <Text style={[styles.statValue, { color: colors.text }]}>
+              {conversationMessages.length}
+            </Text>
+            <Text style={[styles.statLabel, { color: colors.textSecondary }]}>
+              Messages Shared
+            </Text>
           </View>
         </View>
 
-        {/* SECTION TABS */}
+        {/* Section Tabs */}
         <View style={[styles.tabBar, { borderBottomColor: colors.border }]}>
           <TouchableOpacity
             onPress={() => setActiveTab('memories')}
             style={[
               styles.tabItem,
-              activeTab === 'memories' && { borderBottomColor: colors.tint, borderBottomWidth: 2 },
+              activeTab === 'memories' && {
+                borderBottomColor: colors.tint,
+                borderBottomWidth: 2,
+              },
             ]}
           >
-            <Camera size={16} color={activeTab === 'memories' ? colors.tint : colors.textMuted} />
+            <Camera
+              size={15}
+              color={activeTab === 'memories' ? colors.tint : colors.textMuted}
+            />
             <Text
               style={[
                 styles.tabText,
-                { color: activeTab === 'memories' ? colors.tint : colors.textSecondary },
+                {
+                  color:
+                    activeTab === 'memories' ? colors.tint : colors.textSecondary,
+                },
               ]}
             >
               Memories ({sharedPhotos.length})
@@ -331,17 +386,26 @@ export default function FriendshipProfileScreen() {
             onPress={() => setActiveTab('questions')}
             style={[
               styles.tabItem,
-              activeTab === 'questions' && { borderBottomColor: colors.tint, borderBottomWidth: 2 },
+              activeTab === 'questions' && {
+                borderBottomColor: colors.tint,
+                borderBottomWidth: 2,
+              },
             ]}
           >
-            <Sparkles size={16} color={activeTab === 'questions' ? colors.tint : colors.textMuted} />
+            <Sparkles
+              size={15}
+              color={activeTab === 'questions' ? colors.tint : colors.textMuted}
+            />
             <Text
               style={[
                 styles.tabText,
-                { color: activeTab === 'questions' ? colors.tint : colors.textSecondary },
+                {
+                  color:
+                    activeTab === 'questions' ? colors.tint : colors.textSecondary,
+                },
               ]}
             >
-              Connection Q&A ({friendQuestions.length})
+              Q&A ({friendQuestions.length})
             </Text>
           </TouchableOpacity>
 
@@ -349,14 +413,23 @@ export default function FriendshipProfileScreen() {
             onPress={() => setActiveTab('milestones')}
             style={[
               styles.tabItem,
-              activeTab === 'milestones' && { borderBottomColor: colors.tint, borderBottomWidth: 2 },
+              activeTab === 'milestones' && {
+                borderBottomColor: colors.tint,
+                borderBottomWidth: 2,
+              },
             ]}
           >
-            <Trophy size={16} color={activeTab === 'milestones' ? colors.tint : colors.textMuted} />
+            <Trophy
+              size={15}
+              color={activeTab === 'milestones' ? colors.tint : colors.textMuted}
+            />
             <Text
               style={[
                 styles.tabText,
-                { color: activeTab === 'milestones' ? colors.tint : colors.textSecondary },
+                {
+                  color:
+                    activeTab === 'milestones' ? colors.tint : colors.textSecondary,
+                },
               ]}
             >
               Milestones
@@ -364,20 +437,20 @@ export default function FriendshipProfileScreen() {
           </TouchableOpacity>
         </View>
 
-        {/* TAB 1: MEMORIES & SHARED PHOTOS / VOICES */}
         {activeTab === 'memories' && (
           <View style={styles.tabContent}>
-            {/* Voice Postcards Archive */}
             <View style={styles.subSectionHeader}>
               <Mic size={16} color={colors.tint} />
-              <Text style={[styles.subSectionTitle, { color: colors.text }]}>Voice Postcards</Text>
+              <Text style={[styles.subSectionTitle, { color: colors.text }]}>
+                Voice Postcards
+              </Text>
             </View>
 
             {sharedVoices.length === 0 ? (
-              <View style={[styles.emptyBox, { backgroundColor: colors.inputBackground }]}>
-                <Mic size={24} color={colors.textMuted} />
+              <View style={[styles.emptyBox, { backgroundColor: colors.lightMint }]}>
+                <Mic size={24} color={colors.tint} />
                 <Text style={[styles.emptyBoxText, { color: colors.textSecondary }]}>
-                  No voice postcards sent yet. Tap Chat below to record one!
+                  No voice postcards sent yet. Open chat to record one!
                 </Text>
               </View>
             ) : (
@@ -389,28 +462,31 @@ export default function FriendshipProfileScreen() {
                     { backgroundColor: colors.card, borderColor: colors.border },
                   ]}
                 >
-                  <View style={styles.voicePlayBtn}>
+                  <View style={[styles.voicePlayBtn, { backgroundColor: colors.tint }]}>
                     <Play size={14} color="#FFFFFF" fill="#FFFFFF" />
                   </View>
                   <View style={styles.voiceDetails}>
-                    <Text style={[styles.voiceTitle, { color: colors.text }]}>{voice.text}</Text>
+                    <Text style={[styles.voiceTitle, { color: colors.text }]}>
+                      {voice.text}
+                    </Text>
                     <Text style={[styles.voiceTime, { color: colors.textMuted }]}>
-                      {voice.timestamp}
+                      {new Date(voice.timestamp).toLocaleDateString()}
                     </Text>
                   </View>
                 </View>
               ))
             )}
 
-            {/* Shared Photos */}
             <View style={[styles.subSectionHeader, { marginTop: 20 }]}>
               <Camera size={16} color={colors.tint} />
-              <Text style={[styles.subSectionTitle, { color: colors.text }]}>Shared Photos</Text>
+              <Text style={[styles.subSectionTitle, { color: colors.text }]}>
+                Shared Photos
+              </Text>
             </View>
 
             {sharedPhotos.length === 0 ? (
-              <View style={[styles.emptyBox, { backgroundColor: colors.inputBackground }]}>
-                <Camera size={24} color={colors.textMuted} />
+              <View style={[styles.emptyBox, { backgroundColor: colors.lightMint }]}>
+                <Camera size={24} color={colors.tint} />
                 <Text style={[styles.emptyBoxText, { color: colors.textSecondary }]}>
                   Shared photos from your chat appear here privately.
                 </Text>
@@ -418,22 +494,24 @@ export default function FriendshipProfileScreen() {
             ) : (
               <View style={styles.photosGrid}>
                 {sharedPhotos.map((photo) => (
-                  <Image key={photo.id} source={{ uri: photo.url }} style={styles.photoThumb} />
+                  <Image
+                    key={photo.id}
+                    source={{ uri: photo.url }}
+                    style={styles.photoThumb}
+                  />
                 ))}
               </View>
             )}
           </View>
         )}
 
-        {/* TAB 2: CONNECTION QUESTIONS */}
         {activeTab === 'questions' && (
           <View style={styles.tabContent}>
             {friendQuestions.length === 0 ? (
-              <View style={[styles.emptyBox, { backgroundColor: colors.inputBackground }]}>
-                <Sparkles size={24} color={colors.textMuted} />
+              <View style={[styles.emptyBox, { backgroundColor: colors.lightMint }]}>
+                <Sparkles size={24} color={colors.tint} />
                 <Text style={[styles.emptyBoxText, { color: colors.textSecondary }]}>
-                  Daily connection questions answered with {friend.displayName} will be preserved
-                  here.
+                  Daily connection questions answered with {friend.displayName} will appear here.
                 </Text>
               </View>
             ) : (
@@ -449,34 +527,34 @@ export default function FriendshipProfileScreen() {
                     <Text style={[styles.qCategory, { color: colors.tint }]}>
                       {q.category.toUpperCase()} CONNECTION
                     </Text>
-                    <Text style={[styles.qDate, { color: colors.textMuted }]}>{q.activeDate}</Text>
+                    <Text style={[styles.qDate, { color: colors.textMuted }]}>
+                      {q.activeDate}
+                    </Text>
                   </View>
-
-                  <Text style={[styles.qPrompt, { color: colors.text }]}>{q.questionText}</Text>
-
-                  {/* My Answer */}
+                  <Text style={[styles.qPrompt, { color: colors.text }]}>
+                    {q.questionText}
+                  </Text>
                   {q.myAnswer && (
                     <View
-                      style={[
-                        styles.answerBubble,
-                        { backgroundColor: isDark ? 'rgba(244,63,94,0.12)' : '#FFE4E6' },
-                      ]}
+                      style={[styles.answerBubble, { backgroundColor: colors.lightMint }]}
                     >
-                      <Text style={[styles.answerAuthor, { color: colors.tint }]}>Your Answer:</Text>
-                      <Text style={[styles.answerText, { color: colors.text }]}>{q.myAnswer}</Text>
+                      <Text style={[styles.answerAuthor, { color: colors.tint }]}>
+                        Your Answer:
+                      </Text>
+                      <Text style={[styles.answerText, { color: colors.text }]}>
+                        {q.myAnswer}
+                      </Text>
                     </View>
                   )}
-
-                  {/* Friend's Answer */}
                   {q.partnerAnswer && (
                     <View
                       style={[
                         styles.answerBubble,
-                        { backgroundColor: isDark ? 'rgba(124,58,237,0.12)' : '#F3E8FF', marginTop: 8 },
+                        { backgroundColor: colors.mint, marginTop: 8 },
                       ]}
                     >
-                      <Text style={[styles.answerAuthor, { color: '#8B5CF6' }]}>
-                        {friend.displayName}'s Answer:
+                      <Text style={[styles.answerAuthor, { color: colors.tint }]}>
+                        {friend.displayName}&apos;s Answer:
                       </Text>
                       <Text style={[styles.answerText, { color: colors.text }]}>
                         {q.partnerAnswer}
@@ -489,7 +567,6 @@ export default function FriendshipProfileScreen() {
           </View>
         )}
 
-        {/* TAB 3: MILESTONE ROADMAP */}
         {activeTab === 'milestones' && (
           <View style={styles.tabContent}>
             <View
@@ -499,19 +576,23 @@ export default function FriendshipProfileScreen() {
               ]}
             >
               <Text style={[styles.roadmapTitle, { color: colors.text }]}>
-                Friendship Milestone Roadmap
+                Connection Milestone Roadmap
               </Text>
               <Text style={[styles.roadmapSubtitle, { color: colors.textMuted }]}>
-                Celebrate consistency and meaningful memories together.
+                Celebrate consistency and meaningful moments together.
               </Text>
 
-              {/* Milestones list */}
               {[
                 { days: 7, title: 'Bronze Streak', badge: '🥉', desc: '7 days connected' },
                 { days: 30, title: 'Silver Streak', badge: '🥈', desc: '30 days connected' },
                 { days: 50, title: 'Gold Streak', badge: '🥇', desc: '50 days connected' },
-                { days: 100, title: 'Diamond Circle', badge: '💎', desc: '100 days of deep connection' },
-              ].map((tier, idx) => {
+                {
+                  days: 100,
+                  title: 'Diamond Circle',
+                  badge: '💎',
+                  desc: '100 days of deep connection',
+                },
+              ].map((tier) => {
                 const isReached = streakDays >= tier.days;
                 return (
                   <View
@@ -519,11 +600,7 @@ export default function FriendshipProfileScreen() {
                     style={[
                       styles.tierRow,
                       {
-                        backgroundColor: isReached
-                          ? isDark
-                            ? 'rgba(244,63,94,0.08)'
-                            : '#FFF1F2'
-                          : 'transparent',
+                        backgroundColor: isReached ? colors.lightMint : 'transparent',
                         borderColor: isReached ? colors.tint : colors.border,
                       },
                     ]}
@@ -543,7 +620,9 @@ export default function FriendshipProfileScreen() {
                       </Text>
                     </View>
                     {isReached ? (
-                      <View style={styles.unlockedBadge}>
+                      <View
+                        style={[styles.unlockedBadge, { backgroundColor: colors.tint }]}
+                      >
                         <Sparkles size={12} color="#FFFFFF" />
                         <Text style={styles.unlockedText}>Unlocked</Text>
                       </View>
@@ -559,31 +638,24 @@ export default function FriendshipProfileScreen() {
           </View>
         )}
 
-        {/* BOTTOM ACTION BUTTON */}
-        <View style={styles.bottomBar}>
-          <TouchableOpacity
-            onPress={() => {
-              if (conversation?.id) {
-                router.push({ pathname: '/chat/[id]', params: { id: conversation.id } } as any);
+        {conversation?.id && (
+          <View style={styles.bottomBar}>
+            <TealButton
+              title={`Open Chat with ${friend.displayName}`}
+              onPress={() =>
+                router.push({
+                  pathname: '/chat/[id]',
+                  params: { id: conversation.id },
+                } as any)
               }
-            }}
-            style={styles.openChatBtn}
-            activeOpacity={0.8}
-          >
-            <LinearGradient
-              colors={BrandColors.coralGradient}
-              start={{ x: 0, y: 0 }}
-              end={{ x: 1, y: 0 }}
-              style={styles.openChatGradient}
-            >
-              <MessageCircle size={18} color="#FFFFFF" />
-              <Text style={styles.openChatText}>Open Chat with {friend.displayName}</Text>
-            </LinearGradient>
-          </TouchableOpacity>
-        </View>
+              fullWidth
+              size="lg"
+              icon={<MessageCircle size={18} color="#FFFFFF" />}
+            />
+          </View>
+        )}
       </ScrollView>
 
-      {/* MILESTONE CELEBRATION MODAL */}
       {milestoneCelebration && (
         <MilestoneCelebrationModal
           visible={!!milestoneCelebration}
@@ -611,7 +683,8 @@ const styles = StyleSheet.create({
   headerBtn: {
     width: 38,
     height: 38,
-    borderRadius: 19,
+    borderRadius: 14,
+    borderWidth: 1,
     alignItems: 'center',
     justifyContent: 'center',
   },
@@ -621,38 +694,29 @@ const styles = StyleSheet.create({
   headerTitle: {
     fontSize: 17,
     fontWeight: '800',
-    letterSpacing: 0.3,
   },
   headerSubtitle: {
     fontSize: 11,
     fontWeight: '600',
-    marginTop: 1,
   },
   scrollContent: {
     paddingBottom: 40,
   },
   heroCard: {
-    padding: 24,
+    padding: 22,
     alignItems: 'center',
-    borderBottomLeftRadius: 32,
-    borderBottomRightRadius: 32,
+    borderBottomLeftRadius: 28,
+    borderBottomRightRadius: 28,
   },
   avatarsRow: {
     flexDirection: 'row',
     alignItems: 'center',
     justifyContent: 'center',
-    marginBottom: 16,
+    marginBottom: 14,
     gap: 12,
   },
   avatarWrap: {
     alignItems: 'center',
-  },
-  heroAvatar: {
-    width: 76,
-    height: 76,
-    borderRadius: 38,
-    borderWidth: 3,
-    borderColor: '#F43F5E',
   },
   heroAvatarLabel: {
     fontSize: 12,
@@ -667,7 +731,6 @@ const styles = StyleSheet.create({
   nodeLine: {
     width: 18,
     height: 2,
-    backgroundColor: '#F43F5E',
     opacity: 0.5,
   },
   heartPulsePill: {
@@ -676,16 +739,10 @@ const styles = StyleSheet.create({
     borderRadius: 18,
     alignItems: 'center',
     justifyContent: 'center',
-    shadowColor: '#F43F5E',
-    shadowOffset: { width: 0, height: 4 },
-    shadowOpacity: 0.4,
-    shadowRadius: 8,
-    elevation: 6,
   },
   friendDisplayName: {
-    fontSize: 22,
+    fontSize: 21,
     fontWeight: '900',
-    letterSpacing: 0.2,
   },
   friendUsername: {
     fontSize: 13,
@@ -697,16 +754,13 @@ const styles = StyleSheet.create({
     flexDirection: 'row',
     alignItems: 'center',
     gap: 6,
-    backgroundColor: 'rgba(255, 77, 141, 0.15)',
     paddingHorizontal: 12,
     paddingVertical: 6,
-    borderRadius: 20,
+    borderRadius: 999,
     borderWidth: 1,
-    borderColor: 'rgba(255, 77, 141, 0.35)',
     marginBottom: 10,
   },
   mutualPillText: {
-    color: '#FF4D8D',
     fontSize: 12,
     fontWeight: '800',
   },
@@ -716,9 +770,9 @@ const styles = StyleSheet.create({
     gap: 6,
     paddingHorizontal: 12,
     paddingVertical: 6,
-    borderRadius: 20,
+    borderRadius: 999,
     borderWidth: 1,
-    marginBottom: 16,
+    marginBottom: 14,
   },
   milestoneBadgeEmoji: {
     fontSize: 15,
@@ -729,10 +783,10 @@ const styles = StyleSheet.create({
   },
   signatureSection: {
     width: '100%',
-    backgroundColor: 'rgba(0,0,0,0.2)',
     padding: 14,
     borderRadius: 20,
-    marginTop: 8,
+    borderWidth: 1,
+    marginTop: 6,
     alignItems: 'center',
   },
   signatureLabel: {
@@ -754,15 +808,14 @@ const styles = StyleSheet.create({
     fontWeight: '700',
   },
   signatureSub: {
-    fontSize: 11,
-    fontWeight: '400',
+    fontSize: 11.5,
     marginTop: 2,
   },
   statsGrid: {
     flexDirection: 'row',
     flexWrap: 'wrap',
     padding: 16,
-    gap: 12,
+    gap: 10,
   },
   statCard: {
     width: '48%',
@@ -777,14 +830,13 @@ const styles = StyleSheet.create({
     fontWeight: '900',
   },
   statLabel: {
-    fontSize: 11,
-    fontWeight: '500',
+    fontSize: 11.5,
+    fontWeight: '600',
   },
   tabBar: {
     flexDirection: 'row',
     paddingHorizontal: 16,
     borderBottomWidth: StyleSheet.hairlineWidth,
-    marginTop: 8,
   },
   tabItem: {
     flex: 1,
@@ -795,7 +847,7 @@ const styles = StyleSheet.create({
     paddingVertical: 12,
   },
   tabText: {
-    fontSize: 12,
+    fontSize: 12.5,
     fontWeight: '700',
   },
   tabContent: {
@@ -835,7 +887,6 @@ const styles = StyleSheet.create({
     width: 32,
     height: 32,
     borderRadius: 16,
-    backgroundColor: '#F43F5E',
     alignItems: 'center',
     justifyContent: 'center',
   },
@@ -940,7 +991,6 @@ const styles = StyleSheet.create({
     flexDirection: 'row',
     alignItems: 'center',
     gap: 4,
-    backgroundColor: '#10B981',
     paddingHorizontal: 8,
     paddingVertical: 4,
     borderRadius: 12,
@@ -956,22 +1006,6 @@ const styles = StyleSheet.create({
   },
   bottomBar: {
     paddingHorizontal: 16,
-    marginTop: 16,
-  },
-  openChatBtn: {
-    borderRadius: 20,
-    overflow: 'hidden',
-  },
-  openChatGradient: {
-    flexDirection: 'row',
-    alignItems: 'center',
-    justifyContent: 'center',
-    gap: 8,
-    paddingVertical: 14,
-  },
-  openChatText: {
-    color: '#FFFFFF',
-    fontSize: 15,
-    fontWeight: '800',
+    marginTop: 12,
   },
 });

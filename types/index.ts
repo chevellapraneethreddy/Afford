@@ -1,5 +1,20 @@
 export type MediaType = 'image' | 'video' | 'voice' | 'text';
 export type FriendshipStatus = 'pending' | 'accepted' | 'blocked';
+export type EffortBgTheme = 'minimal' | 'warm' | 'rose' | 'sage' | 'charcoal';
+
+export interface MediaItem {
+  url: string;
+  mediaType: 'image' | 'video';
+  thumbnailUrl?: string;
+  order: number;
+}
+
+export interface RegionInfo {
+  country?: string;
+  state?: string;
+  city?: string;
+  area?: string;
+}
 
 export interface UserProfile {
   id: string;
@@ -7,6 +22,9 @@ export interface UserProfile {
   username: string;
   displayName: string;
   avatarUrl: string;
+  bannerUrl?: string;
+  bannerText?: string;
+  bannerPositionY?: number; // 0 (top) to 1 (bottom), default 0.5
   bio: string;
   isPrivate: boolean;
   missYouNotificationsEnabled: boolean;
@@ -18,6 +36,13 @@ export interface UserProfile {
   missYouReceivedCount: number;
   dailyMissYouSentCount?: number;
   dailyMissYouReceivedCount?: number;
+  pinnedPersonId?: string | null;
+  regionCountry?: string;
+  regionState?: string;
+  regionCity?: string;
+  regionArea?: string;
+  locationSharingEnabled?: boolean;
+  effortBgTheme?: EffortBgTheme;
   createdAt: string;
 }
 
@@ -33,16 +58,32 @@ export interface Post {
   };
   mediaUrl: string;
   mediaType: 'image' | 'video';
+  mediaItems?: MediaItem[];
   thumbnailUrl?: string;
   caption: string;
   filterName?: string;
   isCloseFriendsOnly: boolean;
   isShortVideo?: boolean;
   likesCount: number;
+  effortCount?: number;
+  myEffortCount?: number;
   commentsCount: number;
   sharesCount: number;
   isLikedByMe?: boolean;
+  regionCountry?: string;
+  regionState?: string;
+  regionCity?: string;
+  regionArea?: string;
   createdAt: string;
+}
+
+export interface PostEffortContributor {
+  userId: string;
+  username: string;
+  displayName: string;
+  avatarUrl: string;
+  points: number;
+  updatedAt: string;
 }
 
 export interface PostComment {
@@ -88,9 +129,9 @@ export interface Conversation {
   isOnline?: boolean;
   lastSeenText?: string;
   streakDays?: number;
-  missYouCount: number; // Lifetime Miss You gestures sent to this contact
-  dailyMissYouCount?: number; // Miss You gestures sent today
-  isMutualMissYou?: boolean; // True when both friends actively send Miss You gestures
+  missYouCount: number;
+  dailyMissYouCount?: number;
+  isMutualMissYou?: boolean;
   milestone?: FriendshipMilestone;
   isMuted?: boolean;
 }
@@ -208,4 +249,3 @@ export interface DailyPrompt {
   myResponse?: string;
   friendsResponsesCount: number;
 }
-

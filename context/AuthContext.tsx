@@ -24,13 +24,17 @@ import {
   ConnectionQuestion,
   Conversation,
   DailyPrompt,
+  EffortBgTheme,
   FriendshipMilestone,
+  MediaItem,
   Message,
   MissYouEvent,
   NotificationItem,
   OnThisDayMemory,
   Post,
   PostComment,
+  PostEffortContributor,
+  RegionInfo,
   Story,
   UserProfile,
 } from '@/types';
@@ -46,6 +50,10 @@ interface AuthContextType {
   notifications: NotificationItem[];
   dailyPrompt: DailyPrompt;
   followingIds: string[];
+  myPostEffortMap: Record<string, number>;
+  dailyPostEffortTotal: number;
+  recentViewedProfileIds: string[];
+  recordViewedProfile: (userId: string) => void;
   missYouHistory: MissYouEvent[];
   fetchMissYouHistory: () => Promise<MissYouEvent[]>;
   todayMissYouSentCount: number;
@@ -61,6 +69,9 @@ interface AuthContextType {
   signOut: () => Promise<void>;
   updateProfile: (updates: Partial<UserProfile>) => Promise<void>;
   updateAvatar: (avatarUri: string | null) => Promise<void>;
+  updateBanner: (bannerUri: string | null, bannerText?: string, bannerPositionY?: number) => Promise<void>;
+  pinPerson: (userId: string | null) => Promise<void>;
+  setEffortBgTheme: (theme: EffortBgTheme) => Promise<void>;
   refreshProfile: () => Promise<void>;
   allUsers: UserProfile[];
   refreshUsers: () => Promise<void>;
@@ -69,10 +80,22 @@ interface AuthContextType {
   searchUsers: (query: string) => Promise<UserProfile[]>;
   startConversation: (targetUser: UserProfile) => string;
   toggleLikePost: (postId: string) => void;
+  sendEffortPoints: (postId: string, delta?: number) => Promise<{ myEffort: number; totalEffort: number; remaining: number }>;
+  getPostEffortContributors: (postId: string) => Promise<PostEffortContributor[]>;
   addPostComment: (postId: string, comment: string) => void;
   createPost: (mediaUrl: string, caption: string, isCloseFriends: boolean, filterName?: string, mediaType?: 'image' | 'video') => Promise<void>;
+  createMultiMediaPost: (
+    items: { uri: string; mediaType: 'image' | 'video' }[],
+    caption: string,
+    isCloseFriends: boolean,
+    filterName?: string,
+    region?: RegionInfo,
+    onProgress?: (done: number, total: number) => void
+  ) => Promise<void>;
   createStory: (mediaUrl: string, caption?: string, isCloseFriends?: boolean, mediaType?: 'image' | 'video') => Promise<void>;
   sendMessage: (conversationId: string, content: string, mediaType?: 'text' | 'image' | 'voice', mediaUrl?: string) => void;
+  getConversationFireEffect: (conversationId: string) => boolean;
+  setConversationFireEffect: (conversationId: string, enabled: boolean) => Promise<void>;
   sendMissYouGesture: (recipientId: string, conversationId?: string) => Promise<{ success: boolean; newCount: number }>;
   markUserActive: (userId: string, conversationId?: string) => void;
   toggleFollow: (userId: string) => void;
@@ -95,6 +118,10 @@ const STORAGE_KEYS = {
   CONNECTION_QUESTIONS: '@afford_connection_questions',
   ALL_USERS: '@afford_all_users',
   LIKED_POSTS: '@afford_liked_post_ids',
+  MY_POST_EFFORTS: '@afford_my_post_efforts',
+  DAILY_EFFORT_TRACKER: '@afford_daily_effort_tracker',
+  RECENT_VIEWED: '@afford_recent_viewed_profiles',
+  FIRE_EFFECT_PREFS: '@afford_fire_effect_prefs',
 };
 
 /**
@@ -585,6 +612,20 @@ export const AuthProvider: React.FC<{ children: React.ReactNode }> = ({ children
   useEffect(() => {
     likedPostIdsRef.current = likedPostIds;
   }, [likedPostIds]);
+  const [myPostEffortMap, setMyPostEffortMap] = useState<Record<string, number>>({});
+  const myPostEffortMapRef = useRef<Record<string, number>>({});
+  useEffect(() => {
+    myPostEffortMapRef.current = myPostEffortMap;
+  }, [myPostEffortMap]);
+  const [dailyPostEffortTotal, setDailyPostEffortTotal] = useState<number>(0);
+  const [recentViewedProfileIds, setRecentViewedProfileIds] = useState<string[]>([]);
+  const [fireEffectPrefs, setFireEffectPrefs] = useState<Record<string, boolean>>({});
+  const fireEffectPrefsRef = useRef<Record<string, boolean>>({});
+  useEffect(() => {
+    fireEffectPrefsRef.current = fireEffectPrefs;
+  }, [fireEffectPrefs]);
+  const pendingEffortQueueRef = useRef<Record<string, number>>({});
+  const pendingEffortTimersRef = useRef<Record<string, ReturnType<typeof setTimeout>>>({});
   const [stories, setStories] = useState<Story[]>([]);
   const [conversations, setConversations] = useState<Conversation[]>([]);
   const [messages, setMessages] = useState<Record<string, Message[]>>({});
@@ -628,6 +669,10 @@ export const AuthProvider: React.FC<{ children: React.ReactNode }> = ({ children
           savedUsers,
           savedFollowing,
           savedLikedPosts,
+          savedEfforts,
+          savedDailyTracker,
+          savedRecentViewed,
+          savedFirePrefs,
         ] = await Promise.all([
           AsyncStorage.getItem(STORAGE_KEYS.USER),
           AsyncStorage.getItem(STORAGE_KEYS.POSTS),
@@ -641,7 +686,48 @@ export const AuthProvider: React.FC<{ children: React.ReactNode }> = ({ children
           AsyncStorage.getItem(STORAGE_KEYS.ALL_USERS),
           AsyncStorage.getItem(STORAGE_KEYS.FOLLOWING),
           AsyncStorage.getItem(STORAGE_KEYS.LIKED_POSTS),
+          AsyncStorage.getItem(STORAGE_KEYS.MY_POST_EFFORTS),
+          AsyncStorage.getItem(STORAGE_KEYS.DAILY_EFFORT_TRACKER),
+          AsyncStorage.getItem(STORAGE_KEYS.RECENT_VIEWED),
+          AsyncStorage.getItem(STORAGE_KEYS.FIRE_EFFECT_PREFS),
         ]);
+
+        if (savedFirePrefs) {
+          try {
+            const parsed = JSON.parse(savedFirePrefs);
+            if (parsed && typeof parsed === 'object') {
+              setFireEffectPrefs(parsed);
+              fireEffectPrefsRef.current = parsed;
+            }
+          } catch {}
+        }
+
+        if (savedEfforts) {
+          try {
+            const parsed = JSON.parse(savedEfforts);
+            if (parsed && typeof parsed === 'object') {
+              setMyPostEffortMap(parsed);
+              myPostEffortMapRef.current = parsed;
+            }
+          } catch {}
+        }
+
+        if (savedDailyTracker) {
+          try {
+            const parsed = JSON.parse(savedDailyTracker);
+            const todayStr = new Date().toISOString().slice(0, 10);
+            if (parsed?.date === todayStr && typeof parsed?.total === 'number') {
+              setDailyPostEffortTotal(parsed.total);
+            }
+          } catch {}
+        }
+
+        if (savedRecentViewed) {
+          try {
+            const parsed = JSON.parse(savedRecentViewed);
+            if (Array.isArray(parsed)) setRecentViewedProfileIds(parsed);
+          } catch {}
+        }
 
         if (savedLikedPosts) {
           try {
@@ -952,6 +1038,9 @@ export const AuthProvider: React.FC<{ children: React.ReactNode }> = ({ children
           avatarUrl: p.avatar_url && !p.avatar_url.includes('534528741775') && !p.avatar_url.includes('avatar_cd39eae8-6a7e-4b19-818f-7d2ff1532128')
             ? p.avatar_url
             : (p.username === 'praneeth' ? p.avatar_url : ''),
+          bannerUrl: p.banner_url || '',
+          bannerText: p.banner_text || '',
+          bannerPositionY: typeof p.banner_position_y === 'number' ? p.banner_position_y : 0.5,
           bio: (p.bio && !p.bio.includes('Capturing quiet moments & meaningful connections'))
             ? p.bio
             : (p.username === 'praneeth' ? p.bio : ''),
@@ -963,6 +1052,13 @@ export const AuthProvider: React.FC<{ children: React.ReactNode }> = ({ children
           followingCount: p.following_count || 0,
           missYouSentCount: 0,
           missYouReceivedCount: 0,
+          pinnedPersonId: p.pinned_person_id || null,
+          regionCountry: p.region_country || '',
+          regionState: p.region_state || '',
+          regionCity: p.region_city || '',
+          regionArea: p.region_area || '',
+          locationSharingEnabled: Boolean(p.location_sharing_enabled),
+          effortBgTheme: (p.effort_bg_theme as EffortBgTheme) || 'minimal',
           createdAt: p.created_at,
         }));
 
@@ -1565,7 +1661,10 @@ export const AuthProvider: React.FC<{ children: React.ReactNode }> = ({ children
   const fetchPosts = useCallback(async () => {
     if (!isConfigured) return;
     try {
-      const [{ data: dbPosts, error }, { data: dbProfiles }] = await Promise.all([
+      const uid = userRef.current?.id;
+      const validUid = uid ? (isValidUUID(uid) ? uid : toValidUUID(uid)) : null;
+
+      const [{ data: dbPosts, error }, { data: dbProfiles }, myEffortsRes] = await Promise.all([
         supabase
           .from('posts')
           .select('*')
@@ -1574,7 +1673,33 @@ export const AuthProvider: React.FC<{ children: React.ReactNode }> = ({ children
         supabase
           .from('profiles')
           .select('id, username, display_name, avatar_url, is_verified'),
+        validUid
+          ? supabase
+              .from('post_efforts')
+              .select('post_id, points, daily_points, daily_date')
+              .eq('user_id', validUid)
+          : Promise.resolve({ data: null, error: null } as any),
       ]);
+
+      if (myEffortsRes && !myEffortsRes.error && Array.isArray(myEffortsRes.data)) {
+        const mergedMap: Record<string, number> = { ...myPostEffortMapRef.current };
+        let todaySum = 0;
+        const todayStr = new Date().toISOString().slice(0, 10);
+        myEffortsRes.data.forEach((row: any) => {
+          if (row.post_id && typeof row.points === 'number') {
+            mergedMap[row.post_id] = Math.max(mergedMap[row.post_id] || 0, row.points);
+          }
+          if (row.daily_date === todayStr && typeof row.daily_points === 'number') {
+            todaySum += row.daily_points;
+          }
+        });
+        myPostEffortMapRef.current = mergedMap;
+        setMyPostEffortMap(mergedMap);
+        safeAsyncStorageSet(STORAGE_KEYS.MY_POST_EFFORTS, JSON.stringify(mergedMap));
+        if (todaySum > 0) {
+          setDailyPostEffortTotal((prev) => Math.max(prev, todaySum));
+        }
+      }
 
       if (!error && dbPosts) {
         const profileMap = new Map<string, any>();
@@ -1618,10 +1743,22 @@ export const AuthProvider: React.FC<{ children: React.ReactNode }> = ({ children
               : (author.username === 'praneeth' ? safeAuthorAvatar : '');
 
             const existing = prev.find((item) => item.id === p.id);
-            const isLiked = likedPostIdsRef.current.has(p.id) || (existing?.isLikedByMe ?? false);
-            const resolvedLikesCount = existing
-              ? existing.likesCount
-              : Math.max(p.likes_count || 0, isLiked ? 1 : 0);
+            const myEff = myPostEffortMapRef.current[p.id] || existing?.myEffortCount || 0;
+            const isLiked = likedPostIdsRef.current.has(p.id) || myEff > 0 || (existing?.isLikedByMe ?? false);
+            const dbEff = p.effort_count ?? p.likes_count ?? 0;
+            const resolvedLikesCount = Math.max(dbEff, existing?.likesCount || 0, myEff);
+
+            let parsedMediaItems: MediaItem[] | undefined;
+            if (Array.isArray(p.media_items) && p.media_items.length > 0) {
+              parsedMediaItems = p.media_items
+                .filter((mi: any) => mi && typeof mi.url === 'string' && mi.url.length > 0)
+                .map((mi: any, idx: number) => ({
+                  url: mi.url,
+                  mediaType: mi.mediaType === 'video' ? 'video' : 'image',
+                  thumbnailUrl: mi.thumbnailUrl,
+                  order: typeof mi.order === 'number' ? mi.order : idx,
+                }));
+            }
 
             map.set(p.id, {
               id: p.id,
@@ -1635,13 +1772,20 @@ export const AuthProvider: React.FC<{ children: React.ReactNode }> = ({ children
               },
               mediaUrl: p.media_url,
               mediaType: p.media_type || 'image',
+              mediaItems: parsedMediaItems,
               caption: p.caption || '',
               filterName: p.filter_name || 'Original',
               isCloseFriendsOnly: p.is_close_friends_only || false,
               likesCount: resolvedLikesCount,
+              effortCount: resolvedLikesCount,
+              myEffortCount: myEff,
               commentsCount: Math.max(p.comments_count || 0, existing?.commentsCount || 0),
               sharesCount: Math.max(p.shares_count || 0, existing?.sharesCount || 0),
               isLikedByMe: isLiked,
+              regionCountry: p.region_country || undefined,
+              regionState: p.region_state || undefined,
+              regionCity: p.region_city || undefined,
+              regionArea: p.region_area || undefined,
               createdAt: p.created_at,
             });
           });
@@ -2569,19 +2713,44 @@ export const AuthProvider: React.FC<{ children: React.ReactNode }> = ({ children
 
     if (isConfigured) {
       try {
-        const { error: upsertErr } = await supabase.from('profiles').upsert({
+        const extendedPayload = {
           id: updated.id,
           display_name: updated.displayName,
           username: updated.username,
           bio: updated.bio || '',
           avatar_url: updated.avatarUrl,
+          banner_url: updated.bannerUrl || '',
+          banner_text: updated.bannerText || '',
+          banner_position_y: updated.bannerPositionY ?? 0.5,
+          pinned_person_id: updated.pinnedPersonId && isValidUUID(updated.pinnedPersonId) ? updated.pinnedPersonId : null,
+          region_country: updated.regionCountry || '',
+          region_state: updated.regionState || '',
+          region_city: updated.regionCity || '',
+          region_area: updated.regionArea || '',
+          location_sharing_enabled: updated.locationSharingEnabled ?? false,
+          effort_bg_theme: updated.effortBgTheme || 'minimal',
           is_private: updated.isPrivate || false,
           miss_you_notifications_enabled: updated.missYouNotificationsEnabled ?? true,
           streak_notifications_enabled: updated.streakNotificationsEnabled ?? true,
           updated_at: new Date().toISOString(),
-        });
+        };
+        const { error: upsertErr } = await supabase.from('profiles').upsert(extendedPayload);
         if (upsertErr) {
-          console.warn('Error saving profile to Supabase:', upsertErr);
+          // Graceful fallback if extended migration columns are not applied on Supabase yet
+          const { error: baseErr } = await supabase.from('profiles').upsert({
+            id: updated.id,
+            display_name: updated.displayName,
+            username: updated.username,
+            bio: updated.bio || '',
+            avatar_url: updated.avatarUrl,
+            is_private: updated.isPrivate || false,
+            miss_you_notifications_enabled: updated.missYouNotificationsEnabled ?? true,
+            streak_notifications_enabled: updated.streakNotificationsEnabled ?? true,
+            updated_at: new Date().toISOString(),
+          });
+          if (baseErr) {
+            console.warn('Error saving profile to Supabase:', baseErr);
+          }
         }
       } catch (err) {
         console.warn('Exception saving profile to Supabase:', err);
@@ -2596,6 +2765,39 @@ export const AuthProvider: React.FC<{ children: React.ReactNode }> = ({ children
     }
     await updateProfile({ avatarUrl: url || '' });
   };
+
+  const updateBanner = async (
+    bannerUri: string | null,
+    bannerText?: string,
+    bannerPositionY?: number
+  ) => {
+    let resolvedBannerUrl = bannerUri === null ? '' : (bannerUri || user?.bannerUrl || '');
+    if (resolvedBannerUrl && !resolvedBannerUrl.startsWith('http')) {
+      resolvedBannerUrl = await uploadMediaToSupabase(resolvedBannerUrl, 'image');
+    }
+    await updateProfile({
+      bannerUrl: resolvedBannerUrl,
+      bannerText: bannerText !== undefined ? bannerText : (user?.bannerText || ''),
+      bannerPositionY: bannerPositionY !== undefined ? bannerPositionY : (user?.bannerPositionY ?? 0.5),
+    });
+  };
+
+  const pinPerson = async (personId: string | null) => {
+    await updateProfile({ pinnedPersonId: personId });
+  };
+
+  const setEffortBgTheme = async (theme: EffortBgTheme) => {
+    await updateProfile({ effortBgTheme: theme });
+  };
+
+  const recordViewedProfile = useCallback((profileId: string) => {
+    if (!profileId || profileId === userRef.current?.id) return;
+    setRecentViewedProfileIds((prev) => {
+      const next = [profileId, ...prev.filter((id) => id !== profileId)].slice(0, 10);
+      safeAsyncStorageSet(STORAGE_KEYS.RECENT_VIEWED, JSON.stringify(next));
+      return next;
+    });
+  }, []);
 
   const refreshProfile = useCallback(async () => {
     const current = userRef.current;
@@ -2633,6 +2835,9 @@ export const AuthProvider: React.FC<{ children: React.ReactNode }> = ({ children
             username: p.username || current.username || 'member',
             displayName: p.display_name || current.displayName || 'Member',
             avatarUrl: safeAvatar,
+            bannerUrl: p.banner_url ?? current.bannerUrl ?? '',
+            bannerText: p.banner_text ?? current.bannerText ?? '',
+            bannerPositionY: typeof p.banner_position_y === 'number' ? p.banner_position_y : (current.bannerPositionY ?? 0.5),
             bio: safeBio,
             isPrivate: p.is_private || false,
             missYouNotificationsEnabled: p.miss_you_notifications_enabled ?? true,
@@ -2642,6 +2847,13 @@ export const AuthProvider: React.FC<{ children: React.ReactNode }> = ({ children
             followingCount: p.following_count || 0,
             missYouSentCount: current.missYouSentCount || 0,
             missYouReceivedCount: current.missYouReceivedCount || 0,
+            pinnedPersonId: p.pinned_person_id ?? current.pinnedPersonId ?? null,
+            regionCountry: p.region_country ?? current.regionCountry ?? '',
+            regionState: p.region_state ?? current.regionState ?? '',
+            regionCity: p.region_city ?? current.regionCity ?? '',
+            regionArea: p.region_area ?? current.regionArea ?? '',
+            locationSharingEnabled: p.location_sharing_enabled ?? current.locationSharingEnabled ?? false,
+            effortBgTheme: (p.effort_bg_theme as EffortBgTheme) ?? current.effortBgTheme ?? 'minimal',
             createdAt: p.created_at || current.createdAt,
           };
           setUser(updatedUser);
@@ -2820,6 +3032,189 @@ export const AuthProvider: React.FC<{ children: React.ReactNode }> = ({ children
     }
   };
 
+  /**
+   * Transactional Multi-Tap Effort Likes (Up to 100 effort points per user per memory)
+   * Batches rapid taps locally (~350ms debounce) and executes a single atomic Supabase RPC
+   * (`send_post_effort`) so rapid tapping never spawns 100 duplicate rows or drops counts.
+   */
+  const sendEffortPoints = async (
+    postId: string,
+    delta: number = 1
+  ): Promise<{ myEffort: number; totalEffort: number; remaining: number }> => {
+    const currentUser = userRef.current;
+    if (!currentUser) return { myEffort: 0, totalEffort: 0, remaining: 100 };
+
+    const curMyEffort = myPostEffortMapRef.current[postId] || 0;
+    const safeDelta = Math.max(1, Math.min(25, delta));
+    const applied = Math.max(0, Math.min(100 - curMyEffort, safeDelta));
+
+    if (applied === 0) {
+      const existingPost = postsRef.current.find((p) => p.id === postId);
+      return {
+        myEffort: curMyEffort,
+        totalEffort: existingPost?.effortCount ?? existingPost?.likesCount ?? curMyEffort,
+        remaining: 0,
+      };
+    }
+
+    const nextMyEffort = curMyEffort + applied;
+    const nextMap = { ...myPostEffortMapRef.current, [postId]: nextMyEffort };
+    myPostEffortMapRef.current = nextMap;
+    setMyPostEffortMap(nextMap);
+    safeAsyncStorageSet(STORAGE_KEYS.MY_POST_EFFORTS, JSON.stringify(nextMap));
+
+    setDailyPostEffortTotal((prev) => {
+      const updatedTotal = prev + applied;
+      const todayStr = new Date().toISOString().slice(0, 10);
+      safeAsyncStorageSet(
+        STORAGE_KEYS.DAILY_EFFORT_TRACKER,
+        JSON.stringify({ date: todayStr, total: updatedTotal })
+      );
+      return updatedTotal;
+    });
+
+    let optimisticTotal = nextMyEffort;
+    let targetPostObj: Post | undefined;
+
+    setPosts((prev) => {
+      const updated = prev.map((p) => {
+        if (p.id === postId) {
+          targetPostObj = p;
+          const prevEff = p.effortCount ?? p.likesCount ?? 0;
+          optimisticTotal = Math.max(prevEff + applied, nextMyEffort);
+          return {
+            ...p,
+            likesCount: optimisticTotal,
+            effortCount: optimisticTotal,
+            myEffortCount: nextMyEffort,
+            isLikedByMe: true,
+          };
+        }
+        return p;
+      });
+      safeAsyncStorageSet(STORAGE_KEYS.POSTS, JSON.stringify(updated));
+      return updated;
+    });
+
+    // Accumulate delta for atomic debounced flush
+    pendingEffortQueueRef.current[postId] = (pendingEffortQueueRef.current[postId] || 0) + applied;
+    if (pendingEffortTimersRef.current[postId]) {
+      clearTimeout(pendingEffortTimersRef.current[postId]);
+    }
+
+    const flushDelay = nextMyEffort >= 100 ? 50 : 350;
+    pendingEffortTimersRef.current[postId] = setTimeout(async () => {
+      const flushDelta = pendingEffortQueueRef.current[postId] || 0;
+      delete pendingEffortQueueRef.current[postId];
+      delete pendingEffortTimersRef.current[postId];
+      if (flushDelta <= 0 || !isConfigured) return;
+
+      try {
+        const validUserId = isValidUUID(currentUser.id) ? currentUser.id : toValidUUID(currentUser.id);
+        const validPostId = isValidUUID(postId) ? postId : toValidUUID(postId);
+
+        const { data: rpcRows, error: rpcErr } = await supabase.rpc('send_post_effort', {
+          p_post_id: validPostId,
+          p_user_id: validUserId,
+          p_delta: flushDelta,
+        });
+
+        if (!rpcErr && Array.isArray(rpcRows) && rpcRows[0]) {
+          const row = rpcRows[0];
+          const syncedMy = typeof row.my_points === 'number' ? row.my_points : nextMyEffort;
+          const syncedTotal = typeof row.total_effort === 'number' ? row.total_effort : optimisticTotal;
+          const patched = { ...myPostEffortMapRef.current, [postId]: syncedMy };
+          myPostEffortMapRef.current = patched;
+          setMyPostEffortMap(patched);
+          safeAsyncStorageSet(STORAGE_KEYS.MY_POST_EFFORTS, JSON.stringify(patched));
+
+          setPosts((prev) =>
+            prev.map((p) =>
+              p.id === postId
+                ? {
+                    ...p,
+                    likesCount: Math.max(syncedTotal, syncedMy),
+                    effortCount: Math.max(syncedTotal, syncedMy),
+                    myEffortCount: syncedMy,
+                    isLikedByMe: syncedMy > 0,
+                  }
+                : p
+            )
+          );
+        } else {
+          // Graceful fallback if send_post_effort RPC is not yet created on Supabase
+          await supabase.from('post_likes').upsert({
+            post_id: validPostId,
+            user_id: validUserId,
+          });
+          await supabase
+            .from('posts')
+            .update({ likes_count: optimisticTotal })
+            .eq('id', validPostId);
+        }
+
+        if (targetPostObj && targetPostObj.userId !== currentUser.id) {
+          supabase
+            .from('notifications')
+            .insert({
+              user_id: isValidUUID(targetPostObj.userId)
+                ? targetPostObj.userId
+                : toValidUUID(targetPostObj.userId),
+              actor_id: validUserId,
+              type: 'like',
+              title: 'Effort Sent ✨',
+              body: `${currentUser.displayName || 'Someone'} sent ${nextMyEffort} effort to your memory`,
+              data: { post_id: postId, effort: nextMyEffort },
+            })
+            .then(() => {});
+        }
+      } catch (err) {
+        console.warn('Effort flush error:', err);
+      }
+    }, flushDelay);
+
+    return {
+      myEffort: nextMyEffort,
+      totalEffort: optimisticTotal,
+      remaining: Math.max(0, 100 - nextMyEffort),
+    };
+  };
+
+  const getPostEffortContributors = async (postId: string): Promise<PostEffortContributor[]> => {
+    if (!isConfigured) return [];
+    try {
+      const validPostId = isValidUUID(postId) ? postId : toValidUUID(postId);
+      const { data, error } = await supabase
+        .from('post_efforts')
+        .select('user_id, points, updated_at')
+        .eq('post_id', validPostId)
+        .gt('points', 0)
+        .order('points', { ascending: false })
+        .limit(30);
+
+      if (error || !data) return [];
+
+      return data
+        .map((row: any) => {
+          const prof = allUsersRef.current.find((u) => u.id === row.user_id);
+          if (prof?.isPrivate && prof.id !== userRef.current?.id) {
+            return null;
+          }
+          return {
+            userId: row.user_id,
+            username: prof?.username || 'member',
+            displayName: prof?.displayName || 'Afford Member',
+            avatarUrl: prof?.avatarUrl || '',
+            points: row.points || 0,
+            updatedAt: row.updated_at || new Date().toISOString(),
+          };
+        })
+        .filter((item): item is PostEffortContributor => Boolean(item));
+    } catch {
+      return [];
+    }
+  };
+
   const addPostComment = (postId: string, comment: string) => {
     if (!user || !comment.trim()) return;
     setPosts((prev) => {
@@ -2966,6 +3361,138 @@ export const AuthProvider: React.FC<{ children: React.ReactNode }> = ({ children
     }
   };
 
+  /**
+   * Publishes ONE unified memory post with multiple photos and/or videos in ordered carousel
+   * plus optional privacy-consented region tags.
+   */
+  const createMultiMediaPost = async (
+    items: { uri: string; mediaType: 'image' | 'video' }[],
+    caption: string,
+    isCloseFriends: boolean,
+    filterName?: string,
+    region?: RegionInfo,
+    onProgress?: (done: number, total: number) => void
+  ) => {
+    if (!user || items.length === 0) return;
+
+    const uploaded: MediaItem[] = [];
+    for (let i = 0; i < items.length; i++) {
+      onProgress?.(i, items.length);
+      const item = items[i];
+      const cdnUrl = await uploadMediaToSupabase(item.uri, item.mediaType);
+      if (!cdnUrl) {
+        throw new Error(`Failed to upload media item ${i + 1}. Please check your connection.`);
+      }
+      uploaded.push({
+        url: cdnUrl,
+        mediaType: item.mediaType,
+        order: i,
+      });
+      onProgress?.(i + 1, items.length);
+    }
+
+    const primary = uploaded[0];
+    const validUserId = isValidUUID(user.id) ? user.id : toValidUUID(user.id);
+    const authorUsername =
+      user.username && user.username !== 'alex_rivera' && user.username !== 'member'
+        ? user.username
+        : user.displayName
+        ? user.displayName.toLowerCase().replace(/[^a-z0-9_]/g, '_').slice(0, 20)
+        : `user_${validUserId.replace(/-/g, '').slice(0, 6)}`;
+
+    const newPost: Post = {
+      id: `post_${Date.now()}_${Math.random().toString(36).substring(7)}`,
+      userId: validUserId,
+      user: {
+        id: validUserId,
+        username: authorUsername,
+        displayName: user.displayName || 'Afford Member',
+        avatarUrl: user.avatarUrl,
+        isVerified: user.isVerified,
+      },
+      mediaUrl: primary.url,
+      mediaType: primary.mediaType,
+      mediaItems: uploaded,
+      caption,
+      filterName: filterName || 'Original',
+      isCloseFriendsOnly: isCloseFriends,
+      likesCount: 0,
+      effortCount: 0,
+      myEffortCount: 0,
+      commentsCount: 0,
+      sharesCount: 0,
+      isLikedByMe: false,
+      regionCountry: region?.country,
+      regionState: region?.state,
+      regionCity: region?.city,
+      regionArea: region?.area,
+      createdAt: new Date().toISOString(),
+    };
+
+    setPosts((prev) => {
+      const updated = [newPost, ...prev];
+      safeAsyncStorageSet(STORAGE_KEYS.POSTS, JSON.stringify(updated));
+      return updated;
+    });
+
+    if (isConfigured) {
+      try {
+        const authorId = await ensureUserProfileSynced(user);
+        const extendedPostPayload = {
+          user_id: authorId,
+          media_url: primary.url,
+          media_type: primary.mediaType,
+          media_items: uploaded,
+          caption,
+          filter_name: filterName,
+          is_close_friends_only: isCloseFriends,
+          effort_count: 0,
+          region_country: region?.country || null,
+          region_state: region?.state || null,
+          region_city: region?.city || null,
+          region_area: region?.area || null,
+        };
+
+        let { data: insertedPost, error: insertErr } = await supabase
+          .from('posts')
+          .insert(extendedPostPayload)
+          .select()
+          .single();
+
+        if (insertErr) {
+          // Fallback to base columns if upgrade SQL migration has not yet been executed
+          const fallbackRes = await supabase
+            .from('posts')
+            .insert({
+              user_id: authorId,
+              media_url: primary.url,
+              media_type: primary.mediaType,
+              caption,
+              filter_name: filterName,
+              is_close_friends_only: isCloseFriends,
+            })
+            .select()
+            .single();
+          insertedPost = fallbackRes.data;
+          insertErr = fallbackRes.error;
+        }
+
+        if (!insertErr && insertedPost) {
+          setPosts((prev) => {
+            const updated = prev.map((p) =>
+              p.id === newPost.id ? { ...p, id: insertedPost.id, userId: authorId } : p
+            );
+            safeAsyncStorageSet(STORAGE_KEYS.POSTS, JSON.stringify(updated));
+            return updated;
+          });
+          await Promise.all([fetchAllProfiles(), fetchPosts()]);
+        }
+      } catch (err) {
+        console.warn('Supabase multi-media post insert error:', err);
+      }
+    }
+  };
+
   const createStory = async (
     rawMediaUrl: string,
     caption?: string,
@@ -3071,6 +3598,97 @@ export const AuthProvider: React.FC<{ children: React.ReactNode }> = ({ children
       }
     }
   };
+
+  // Hydrate per-user per-conversation fire effect preferences from Supabase when migration is present
+  useEffect(() => {
+    const uid = user?.id;
+    if (!uid || !isConfigured) return;
+    const validUid = isValidUUID(uid) ? uid : toValidUUID(uid);
+    let active = true;
+
+    (async () => {
+      try {
+        const { data, error } = await supabase
+          .from('conversation_members')
+          .select('conversation_id, fire_effect_enabled')
+          .eq('user_id', validUid);
+
+        if (!active || error || !Array.isArray(data)) return;
+
+        const next: Record<string, boolean> = { ...fireEffectPrefsRef.current };
+        let changed = false;
+        data.forEach((row: any) => {
+          if (row.conversation_id && typeof row.fire_effect_enabled === 'boolean') {
+            const k = `${uid}::${row.conversation_id}`;
+            if (next[k] === undefined) {
+              next[k] = row.fire_effect_enabled;
+              changed = true;
+            }
+          }
+        });
+        if (changed) {
+          fireEffectPrefsRef.current = next;
+          setFireEffectPrefs(next);
+          safeAsyncStorageSet(STORAGE_KEYS.FIRE_EFFECT_PREFS, JSON.stringify(next));
+        }
+      } catch {
+        // Fallback smoothly to AsyncStorage preference if column migration isn't applied yet
+      }
+    })();
+
+    return () => {
+      active = false;
+    };
+  }, [user?.id, isConfigured]);
+
+  const getConversationFireEffect = useCallback(
+    (conversationId: string): boolean => {
+      if (!conversationId) return true;
+      const uid = user?.id || 'guest';
+      const normConv = isValidUUID(conversationId) ? conversationId : toValidUUID(conversationId);
+      const rawKey = `${uid}::${conversationId}`;
+      const normKey = `${uid}::${normConv}`;
+      if (typeof fireEffectPrefs[rawKey] === 'boolean') return fireEffectPrefs[rawKey];
+      if (typeof fireEffectPrefs[normKey] === 'boolean') return fireEffectPrefs[normKey];
+      return true;
+    },
+    [fireEffectPrefs, user]
+  );
+
+  const setConversationFireEffect = useCallback(
+    async (conversationId: string, enabled: boolean): Promise<void> => {
+      if (!conversationId) return;
+      const uid = user?.id || 'guest';
+      const normConv = isValidUUID(conversationId) ? conversationId : toValidUUID(conversationId);
+      const next: Record<string, boolean> = {
+        ...fireEffectPrefsRef.current,
+        [`${uid}::${conversationId}`]: enabled,
+        [`${uid}::${normConv}`]: enabled,
+      };
+      fireEffectPrefsRef.current = next;
+      setFireEffectPrefs(next);
+      await safeAsyncStorageSet(STORAGE_KEYS.FIRE_EFFECT_PREFS, JSON.stringify(next));
+
+      if (!isConfigured || !user?.id) return;
+
+      try {
+        const validUid = isValidUUID(user.id) ? user.id : toValidUUID(user.id);
+        await supabase.from('conversations').upsert({
+          id: normConv,
+          is_group: false,
+          updated_at: new Date().toISOString(),
+        });
+        await supabase.from('conversation_members').upsert({
+          conversation_id: normConv,
+          user_id: validUid,
+          fire_effect_enabled: enabled,
+        });
+      } catch {
+        // Preserve instant local toggle even if Supabase SQL migration isn't yet applied
+      }
+    },
+    [isConfigured, user]
+  );
 
   const sendMessage = (
     conversationId: string,
@@ -3673,6 +4291,10 @@ export const AuthProvider: React.FC<{ children: React.ReactNode }> = ({ children
         notifications,
         dailyPrompt,
         followingIds,
+        myPostEffortMap,
+        dailyPostEffortTotal,
+        recentViewedProfileIds,
+        recordViewedProfile,
         missYouHistory,
         fetchMissYouHistory,
         todayMissYouSentCount,
@@ -3688,6 +4310,9 @@ export const AuthProvider: React.FC<{ children: React.ReactNode }> = ({ children
         signOut,
         updateProfile,
         updateAvatar,
+        updateBanner,
+        pinPerson,
+        setEffortBgTheme,
         refreshProfile,
         allUsers,
         refreshUsers: fetchAllProfiles,
@@ -3696,10 +4321,15 @@ export const AuthProvider: React.FC<{ children: React.ReactNode }> = ({ children
         searchUsers,
         startConversation,
         toggleLikePost,
+        sendEffortPoints,
+        getPostEffortContributors,
         addPostComment,
         createPost,
+        createMultiMediaPost,
         createStory,
         sendMessage,
+        getConversationFireEffect,
+        setConversationFireEffect,
         sendMissYouGesture,
         markUserActive,
         toggleFollow,

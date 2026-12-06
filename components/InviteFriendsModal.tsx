@@ -1,6 +1,5 @@
 import React, { useState } from 'react';
 import {
-  Image,
   Linking,
   Modal,
   Platform,
@@ -18,16 +17,14 @@ import {
   MessageCircle,
   Share2,
   Shield,
-  Sparkles,
   UserPlus,
-  Users,
   X,
 } from 'lucide-react-native';
 import { BrandColors } from '@/constants/Colors';
 import { useAuth } from '@/context/AuthContext';
 import { useTheme } from '@/context/ThemeContext';
 import { analytics } from '@/lib/analytics';
-import { INITIAL_FRIENDS } from '@/lib/mockData';
+import { ProfileAvatar } from './ProfileAvatar';
 
 interface InviteFriendsModalProps {
   visible: boolean;
@@ -39,12 +36,12 @@ export const InviteFriendsModal: React.FC<InviteFriendsModalProps> = ({
   onClose,
 }) => {
   const { colors, isDark } = useTheme();
-  const { user } = useAuth();
+  const { user, allUsers, startConversation } = useAuth();
   const [copied, setCopied] = useState(false);
 
   const referralCode = user?.username || 'member';
   const inviteUrl = `https://afford.app/join?ref=${referralCode}`;
-  const inviteMessage = `Hey! I'm using AFFORD to stay close with meaningful friends and share unscripted memories. Join my private circle here: ${inviteUrl} ❤️`;
+  const inviteMessage = `Hey! Join me on AFFORD to stay close with meaningful memories and daily Effort: ${inviteUrl}`;
 
   const handleCopyLink = async () => {
     try {
@@ -81,7 +78,6 @@ export const InviteFriendsModal: React.FC<InviteFriendsModalProps> = ({
         await Linking.openURL(webWhatsappUrl);
       }
     } catch {
-      // Fallback to Native Share sheet
       handleNativeShare();
     }
   };
@@ -92,15 +88,16 @@ export const InviteFriendsModal: React.FC<InviteFriendsModalProps> = ({
       await Share.share({
         message: inviteMessage,
         url: inviteUrl,
-        title: 'Join my Close Circle on AFFORD',
+        title: 'Join my Circle on AFFORD',
       });
     } catch (err) {
       console.warn('Share sheet error:', err);
     }
   };
 
-  // Suggested people user might know
-  const suggestedPeople = INITIAL_FRIENDS.slice(2, 4);
+  const realSuggestedPeople = (allUsers || [])
+    .filter((u) => u.id !== user?.id)
+    .slice(0, 2);
 
   return (
     <Modal
@@ -113,22 +110,17 @@ export const InviteFriendsModal: React.FC<InviteFriendsModalProps> = ({
         <View
           style={[
             styles.card,
-            {
-              backgroundColor: isDark ? '#121422' : '#FFFFFF',
-              borderColor: isDark ? 'rgba(255, 77, 141, 0.25)' : 'rgba(0, 0, 0, 0.08)',
-            },
+            { backgroundColor: colors.card, borderColor: colors.border },
           ]}
         >
-          {/* Subtle Ambient Glow */}
           <LinearGradient
             colors={[
-              isDark ? 'rgba(255, 77, 141, 0.14)' : 'rgba(255, 241, 242, 0.8)',
+              isDark ? 'rgba(22, 184, 173, 0.14)' : 'rgba(221, 248, 241, 0.7)',
               'transparent',
             ]}
             style={StyleSheet.absoluteFill}
           />
 
-          {/* Close button */}
           <TouchableOpacity
             onPress={onClose}
             style={[styles.closeBtn, { backgroundColor: colors.inputBackground }]}
@@ -138,33 +130,41 @@ export const InviteFriendsModal: React.FC<InviteFriendsModalProps> = ({
             <X size={16} color={colors.text} />
           </TouchableOpacity>
 
-          {/* Icon Halo */}
           <View style={styles.iconHaloWrap}>
             <LinearGradient
-              colors={BrandColors.coralGradient}
+              colors={isDark ? BrandColors.darkTealGradient : BrandColors.tealGradient}
               style={styles.iconGradient}
             >
               <Heart size={24} color="#FFFFFF" fill="#FFFFFF" />
             </LinearGradient>
           </View>
 
-          {/* Title & Slogan */}
-          <Text style={[styles.title, { color: colors.text }]}>Invite Close Friends</Text>
+          <Text style={[styles.title, { color: colors.text }]}>
+            Invite Friends to Afford
+          </Text>
           <Text style={[styles.slogan, { color: colors.tint }]}>
-            "Feel closer. Even when apart."
+            &ldquo;Keep the Spark Alive.&rdquo;
           </Text>
           <Text style={[styles.subtitle, { color: colors.textSecondary }]}>
-            AFFORD is best experienced with people who truly matter to you. Invite them to your inner circle.
+            AFFORD is built for people who truly matter to you. Invite friends into your circle.
           </Text>
 
           {/* Referral Link Box */}
-          <View style={[styles.linkBox, { backgroundColor: colors.inputBackground, borderColor: colors.border }]}>
+          <View
+            style={[
+              styles.linkBox,
+              { backgroundColor: colors.inputBackground, borderColor: colors.border },
+            ]}
+          >
             <Text style={[styles.linkText, { color: colors.text }]} numberOfLines={1}>
               {inviteUrl}
             </Text>
             <TouchableOpacity
               onPress={handleCopyLink}
-              style={[styles.copyBtn, { backgroundColor: copied ? '#10B981' : colors.tint }]}
+              style={[
+                styles.copyBtn,
+                { backgroundColor: copied ? '#10B981' : colors.tint },
+              ]}
             >
               {copied ? (
                 <>
@@ -182,17 +182,15 @@ export const InviteFriendsModal: React.FC<InviteFriendsModalProps> = ({
 
           {/* Share Actions */}
           <View style={styles.actionGrid}>
-            {/* WhatsApp Invite Button */}
             <TouchableOpacity
               activeOpacity={0.85}
               onPress={handleWhatsAppInvite}
-              style={[styles.shareActionBtn, { backgroundColor: '#25D366' }]}
+              style={[styles.shareActionBtn, { backgroundColor: '#128C7E' }]}
             >
               <MessageCircle size={18} color="#FFFFFF" />
               <Text style={styles.shareActionText}>Invite on WhatsApp</Text>
             </TouchableOpacity>
 
-            {/* Other Apps Share Sheet Button */}
             <TouchableOpacity
               activeOpacity={0.85}
               onPress={handleNativeShare}
@@ -203,45 +201,60 @@ export const InviteFriendsModal: React.FC<InviteFriendsModalProps> = ({
             </TouchableOpacity>
           </View>
 
-          {/* Suggested Connections */}
-          <View style={[styles.suggestedContainer, { borderTopColor: colors.border }]}>
-            <Text style={[styles.suggestedTitle, { color: colors.textSecondary }]}>
-              Suggested Friends from your circle:
-            </Text>
-            <View style={styles.suggestedRow}>
-              {suggestedPeople.map((friend) => (
-                <View
-                  key={friend.id}
-                  style={[styles.suggestedChip, { backgroundColor: colors.inputBackground, borderColor: colors.border }]}
-                >
-                  <Image source={{ uri: friend.avatarUrl }} style={styles.suggestedAvatar} />
-                  <View style={{ flex: 1 }}>
-                    <Text style={[styles.suggestedName, { color: colors.text }]} numberOfLines={1}>
-                      {friend.displayName}
-                    </Text>
-                    <Text style={[styles.suggestedHandle, { color: colors.textSecondary }]}>
-                      @{friend.username}
-                    </Text>
-                  </View>
-                  <TouchableOpacity
-                    onPress={() => {
-                      analytics.track('friend_invited', { target: friend.id });
-                      handleNativeShare();
-                    }}
-                    style={[styles.suggestedAddBtn, { backgroundColor: colors.tint }]}
+          {realSuggestedPeople.length > 0 && (
+            <View
+              style={[styles.suggestedContainer, { borderTopColor: colors.border }]}
+            >
+              <Text style={[styles.suggestedTitle, { color: colors.textSecondary }]}>
+                Already on AFFORD:
+              </Text>
+              <View style={styles.suggestedRow}>
+                {realSuggestedPeople.map((friend) => (
+                  <View
+                    key={friend.id}
+                    style={[
+                      styles.suggestedChip,
+                      {
+                        backgroundColor: colors.inputBackground,
+                        borderColor: colors.border,
+                      },
+                    ]}
                   >
-                    <UserPlus size={12} color="#FFFFFF" />
-                  </TouchableOpacity>
-                </View>
-              ))}
+                    <ProfileAvatar
+                      uri={friend.avatarUrl}
+                      name={friend.displayName}
+                      size={32}
+                    />
+                    <View style={{ flex: 1 }}>
+                      <Text
+                        style={[styles.suggestedName, { color: colors.text }]}
+                        numberOfLines={1}
+                      >
+                        {friend.displayName}
+                      </Text>
+                      <Text style={[styles.suggestedHandle, { color: colors.textSecondary }]}>
+                        @{friend.username}
+                      </Text>
+                    </View>
+                    <TouchableOpacity
+                      onPress={() => {
+                        startConversation(friend);
+                        onClose();
+                      }}
+                      style={[styles.suggestedAddBtn, { backgroundColor: colors.tint }]}
+                    >
+                      <UserPlus size={12} color="#FFFFFF" />
+                    </TouchableOpacity>
+                  </View>
+                ))}
+              </View>
             </View>
-          </View>
+          )}
 
-          {/* Privacy Note */}
           <View style={styles.privacyNoteRow}>
             <Shield size={12} color={colors.textMuted} />
             <Text style={[styles.privacyNoteText, { color: colors.textMuted }]}>
-              Privacy first: AFFORD never uploads your contact book without permission.
+              Privacy first: AFFORD never uploads your contacts without permission.
             </Text>
           </View>
         </View>
@@ -253,7 +266,7 @@ export const InviteFriendsModal: React.FC<InviteFriendsModalProps> = ({
 const styles = StyleSheet.create({
   overlay: {
     flex: 1,
-    backgroundColor: 'rgba(0, 0, 0, 0.75)',
+    backgroundColor: 'rgba(16, 26, 27, 0.72)',
     justifyContent: 'center',
     alignItems: 'center',
     padding: 20,
@@ -261,28 +274,17 @@ const styles = StyleSheet.create({
   card: {
     width: '100%',
     maxWidth: 380,
-    borderRadius: 32,
-    borderWidth: 1.5,
+    borderRadius: 28,
+    borderWidth: 1,
     padding: 22,
     alignItems: 'center',
     overflow: 'hidden',
     position: 'relative',
-    ...Platform.select({
-      ios: {
-        shadowColor: '#FF4D8D',
-        shadowOffset: { width: 0, height: 8 },
-        shadowOpacity: 0.25,
-        shadowRadius: 18,
-      },
-      android: {
-        elevation: 8,
-      },
-    }),
   },
   closeBtn: {
     position: 'absolute',
-    top: 18,
-    right: 18,
+    top: 16,
+    right: 16,
     width: 32,
     height: 32,
     borderRadius: 16,
@@ -297,7 +299,7 @@ const styles = StyleSheet.create({
   iconGradient: {
     width: 54,
     height: 54,
-    borderRadius: 27,
+    borderRadius: 20,
     alignItems: 'center',
     justifyContent: 'center',
   },
@@ -307,55 +309,52 @@ const styles = StyleSheet.create({
     textAlign: 'center',
   },
   slogan: {
-    fontSize: 12,
-    fontWeight: '800',
-    letterSpacing: 0.4,
-    marginTop: 3,
+    fontSize: 13,
+    fontWeight: '700',
+    marginTop: 2,
     marginBottom: 8,
-    textTransform: 'uppercase',
   },
   subtitle: {
-    fontSize: 12.5,
-    fontWeight: '500',
+    fontSize: 13,
     textAlign: 'center',
-    lineHeight: 18,
+    lineHeight: 19,
     marginBottom: 16,
-    paddingHorizontal: 8,
   },
   linkBox: {
+    width: '100%',
     flexDirection: 'row',
     alignItems: 'center',
     justifyContent: 'space-between',
-    width: '100%',
-    paddingVertical: 6,
-    paddingHorizontal: 12,
-    borderRadius: 16,
+    borderRadius: 14,
     borderWidth: 1,
-    marginBottom: 16,
+    paddingLeft: 12,
+    paddingRight: 6,
+    paddingVertical: 6,
+    marginBottom: 14,
+    gap: 8,
   },
   linkText: {
-    fontSize: 12,
-    fontWeight: '600',
     flex: 1,
-    marginRight: 8,
+    fontSize: 12.5,
+    fontWeight: '600',
   },
   copyBtn: {
     flexDirection: 'row',
     alignItems: 'center',
-    gap: 4,
-    paddingHorizontal: 10,
+    gap: 5,
+    paddingHorizontal: 12,
     paddingVertical: 7,
-    borderRadius: 12,
+    borderRadius: 10,
   },
   copyBtnText: {
     color: '#FFFFFF',
-    fontSize: 11,
-    fontWeight: '800',
+    fontSize: 12,
+    fontWeight: '700',
   },
   actionGrid: {
     width: '100%',
-    gap: 10,
-    marginBottom: 16,
+    gap: 8,
+    marginBottom: 14,
   },
   shareActionBtn: {
     flexDirection: 'row',
@@ -364,23 +363,22 @@ const styles = StyleSheet.create({
     gap: 8,
     paddingVertical: 12,
     borderRadius: 16,
-    width: '100%',
   },
   shareActionText: {
     color: '#FFFFFF',
-    fontSize: 14,
+    fontSize: 13.5,
     fontWeight: '800',
   },
   suggestedContainer: {
     width: '100%',
-    borderTopWidth: 1,
+    borderTopWidth: StyleSheet.hairlineWidth,
     paddingTop: 12,
     marginBottom: 12,
+    gap: 8,
   },
   suggestedTitle: {
-    fontSize: 11,
+    fontSize: 11.5,
     fontWeight: '700',
-    marginBottom: 8,
   },
   suggestedRow: {
     gap: 8,
@@ -388,27 +386,22 @@ const styles = StyleSheet.create({
   suggestedChip: {
     flexDirection: 'row',
     alignItems: 'center',
-    gap: 8,
+    gap: 10,
     padding: 8,
     borderRadius: 14,
     borderWidth: 1,
   },
-  suggestedAvatar: {
-    width: 32,
-    height: 32,
-    borderRadius: 16,
-  },
   suggestedName: {
-    fontSize: 12,
-    fontWeight: '800',
+    fontSize: 13,
+    fontWeight: '700',
   },
   suggestedHandle: {
-    fontSize: 10,
+    fontSize: 11,
   },
   suggestedAddBtn: {
-    width: 26,
-    height: 26,
-    borderRadius: 13,
+    width: 28,
+    height: 28,
+    borderRadius: 14,
     alignItems: 'center',
     justifyContent: 'center',
   },
@@ -419,10 +412,8 @@ const styles = StyleSheet.create({
     paddingHorizontal: 8,
   },
   privacyNoteText: {
-    fontSize: 10,
-    lineHeight: 14,
-    flex: 1,
+    fontSize: 11,
     textAlign: 'center',
+    flex: 1,
   },
 });
-

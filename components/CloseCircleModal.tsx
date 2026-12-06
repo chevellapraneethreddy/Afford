@@ -1,6 +1,5 @@
 import React, { useState } from 'react';
 import {
-  Image,
   Modal,
   ScrollView,
   StyleSheet,
@@ -8,20 +7,25 @@ import {
   TouchableOpacity,
   View,
 } from 'react-native';
-import { Check, ShieldCheck, UserCheck, Users, X } from 'lucide-react-native';
+import { Check, ShieldCheck, Users, X } from 'lucide-react-native';
 import { useAuth } from '@/context/AuthContext';
 import { useTheme } from '@/context/ThemeContext';
-import { INITIAL_FRIENDS } from '@/lib/mockData';
+import { EmptyState } from './EmptyState';
+import { ProfileAvatar } from './ProfileAvatar';
+import { TealButton } from './TealButton';
 
 interface CloseCircleModalProps {
   visible: boolean;
   onClose: () => void;
 }
 
-export const CloseCircleModal: React.FC<CloseCircleModalProps> = ({ visible, onClose }) => {
-  const { colors, isDark } = useTheme();
-  // Default close friends IDs
-  const [closeFriendIds, setCloseFriendIds] = useState<string[]>(['usr_elena', 'usr_sofia']);
+export const CloseCircleModal: React.FC<CloseCircleModalProps> = ({
+  visible,
+  onClose,
+}) => {
+  const { colors } = useTheme();
+  const { allUsers, user, followingIds } = useAuth();
+  const [closeFriendIds, setCloseFriendIds] = useState<string[]>(followingIds);
 
   const toggleMember = (id: string) => {
     setCloseFriendIds((prev) =>
@@ -29,15 +33,21 @@ export const CloseCircleModal: React.FC<CloseCircleModalProps> = ({ visible, onC
     );
   };
 
+  const realCandidates = (allUsers || []).filter((u) => u.id !== user?.id);
+
   return (
     <Modal visible={visible} transparent animationType="slide" onRequestClose={onClose}>
       <View style={styles.overlay}>
-        <View style={[styles.card, { backgroundColor: colors.background, borderColor: colors.border }]}>
-          {/* Header */}
+        <View
+          style={[
+            styles.card,
+            { backgroundColor: colors.card, borderColor: colors.border },
+          ]}
+        >
           <View style={styles.header}>
             <View style={styles.titleGroup}>
-              <View style={styles.iconCircle}>
-                <Users size={20} color="#10B981" />
+              <View style={[styles.iconCircle, { backgroundColor: colors.mint }]}>
+                <Users size={20} color={colors.tint} />
               </View>
               <View>
                 <Text style={[styles.title, { color: colors.text }]}>Close Circle</Text>
@@ -46,72 +56,96 @@ export const CloseCircleModal: React.FC<CloseCircleModalProps> = ({ visible, onC
                 </Text>
               </View>
             </View>
-            <TouchableOpacity onPress={onClose} style={styles.closeBtn}>
-              <X size={20} color={colors.textSecondary} />
+            <TouchableOpacity
+              onPress={onClose}
+              style={[styles.closeBtn, { backgroundColor: colors.inputBackground }]}
+            >
+              <X size={18} color={colors.textSecondary} />
             </TouchableOpacity>
           </View>
 
-          {/* Description banner */}
-          <View style={[styles.infoBanner, { backgroundColor: isDark ? '#062B1D' : '#ECFDF5' }]}>
-            <Text style={styles.infoBannerText}>
-              Memories and 24h stories marked with the green circle are strictly confidential and only visible to members of your Close Circle.
+          <View
+            style={[
+              styles.infoBanner,
+              { backgroundColor: colors.lightMint, borderColor: colors.border },
+            ]}
+          >
+            <Text style={[styles.infoBannerText, { color: colors.tint }]}>
+              Memories and 24h stories marked Close Circle are exclusively visible to your selected trusted friends.
             </Text>
           </View>
 
-          {/* Friends Selection List */}
           <ScrollView style={styles.list} showsVerticalScrollIndicator={false}>
-            {INITIAL_FRIENDS.map((friend) => {
-              const isSelected = closeFriendIds.includes(friend.id);
+            {realCandidates.length === 0 ? (
+              <EmptyState
+                icon={<Users size={24} color={colors.tint} />}
+                title="No friends in directory yet"
+                subtitle="Connect with friends on AFFORD to add them to your Close Circle."
+              />
+            ) : (
+              realCandidates.map((friend) => {
+                const isSelected = closeFriendIds.includes(friend.id);
 
-              return (
-                <TouchableOpacity
-                  key={friend.id}
-                  activeOpacity={0.8}
-                  onPress={() => toggleMember(friend.id)}
-                  style={[
-                    styles.friendRow,
-                    {
-                      backgroundColor: isSelected
-                        ? isDark ? '#062B1D' : '#F0FDF4'
-                        : colors.card,
-                      borderColor: isSelected ? '#10B981' : colors.border,
-                    },
-                  ]}
-                >
-                  <Image source={{ uri: friend.avatarUrl }} style={styles.avatar} />
-
-                  <View style={styles.friendInfo}>
-                    <View style={styles.nameRow}>
-                      <Text style={[styles.displayName, { color: colors.text }]}>
-                        {friend.displayName}
-                      </Text>
-                      {friend.isVerified && <ShieldCheck size={14} color="#3B82F6" />}
-                    </View>
-                    <Text style={[styles.handle, { color: colors.textSecondary }]}>
-                      @{friend.username}
-                    </Text>
-                  </View>
-
-                  <View
+                return (
+                  <TouchableOpacity
+                    key={friend.id}
+                    activeOpacity={0.8}
+                    onPress={() => toggleMember(friend.id)}
                     style={[
-                      styles.checkCircle,
+                      styles.friendRow,
                       {
-                        backgroundColor: isSelected ? '#10B981' : colors.inputBackground,
-                        borderColor: isSelected ? '#10B981' : colors.border,
+                        backgroundColor: isSelected ? colors.lightMint : colors.card,
+                        borderColor: isSelected ? colors.tint : colors.border,
                       },
                     ]}
                   >
-                    {isSelected && <Check size={14} color="#FFFFFF" strokeWidth={3} />}
-                  </View>
-                </TouchableOpacity>
-              );
-            })}
+                    <ProfileAvatar
+                      uri={friend.avatarUrl}
+                      name={friend.displayName}
+                      size={42}
+                    />
+
+                    <View style={styles.friendInfo}>
+                      <View style={styles.nameRow}>
+                        <Text style={[styles.displayName, { color: colors.text }]}>
+                          {friend.displayName}
+                        </Text>
+                        {friend.isVerified && (
+                          <ShieldCheck size={14} color={colors.tint} />
+                        )}
+                      </View>
+                      <Text style={[styles.handle, { color: colors.textSecondary }]}>
+                        @{friend.username}
+                      </Text>
+                    </View>
+
+                    <View
+                      style={[
+                        styles.checkCircle,
+                        {
+                          backgroundColor: isSelected
+                            ? colors.tint
+                            : colors.inputBackground,
+                          borderColor: isSelected ? colors.tint : colors.border,
+                        },
+                      ]}
+                    >
+                      {isSelected && (
+                        <Check size={14} color="#FFFFFF" strokeWidth={3} />
+                      )}
+                    </View>
+                  </TouchableOpacity>
+                );
+              })
+            )}
           </ScrollView>
 
-          {/* Save Button */}
-          <TouchableOpacity onPress={onClose} style={styles.saveBtn}>
-            <Text style={styles.saveBtnText}>Save Close Circle</Text>
-          </TouchableOpacity>
+          <TealButton
+            title="Save Close Circle"
+            onPress={onClose}
+            fullWidth
+            size="lg"
+          />
         </View>
       </View>
     </Modal>
@@ -121,7 +155,7 @@ export const CloseCircleModal: React.FC<CloseCircleModalProps> = ({ visible, onC
 const styles = StyleSheet.create({
   overlay: {
     flex: 1,
-    backgroundColor: 'rgba(0,0,0,0.6)',
+    backgroundColor: 'rgba(16, 26, 27, 0.65)',
     justifyContent: 'flex-end',
   },
   card: {
@@ -149,8 +183,7 @@ const styles = StyleSheet.create({
   iconCircle: {
     width: 42,
     height: 42,
-    borderRadius: 21,
-    backgroundColor: 'rgba(16, 185, 129, 0.15)',
+    borderRadius: 16,
     alignItems: 'center',
     justifyContent: 'center',
   },
@@ -160,19 +193,23 @@ const styles = StyleSheet.create({
   },
   subtitle: {
     fontSize: 12,
-    marginTop: 2,
+    marginTop: 1,
   },
   closeBtn: {
-    padding: 4,
+    width: 34,
+    height: 34,
+    borderRadius: 17,
+    alignItems: 'center',
+    justifyContent: 'center',
   },
   infoBanner: {
     padding: 12,
     borderRadius: 14,
+    borderWidth: 1,
   },
   infoBannerText: {
-    color: '#10B981',
-    fontSize: 12,
-    lineHeight: 17,
+    fontSize: 12.5,
+    lineHeight: 18,
     fontWeight: '600',
   },
   list: {
@@ -183,14 +220,9 @@ const styles = StyleSheet.create({
     alignItems: 'center',
     padding: 12,
     borderRadius: 16,
-    borderWidth: 1.5,
+    borderWidth: 1,
     marginBottom: 8,
     gap: 12,
-  },
-  avatar: {
-    width: 44,
-    height: 44,
-    borderRadius: 22,
   },
   friendInfo: {
     flex: 1,
@@ -201,7 +233,7 @@ const styles = StyleSheet.create({
     gap: 4,
   },
   displayName: {
-    fontSize: 14,
+    fontSize: 14.5,
     fontWeight: '700',
   },
   handle: {
@@ -211,21 +243,8 @@ const styles = StyleSheet.create({
     width: 24,
     height: 24,
     borderRadius: 12,
-    borderWidth: 2,
+    borderWidth: 1.5,
     alignItems: 'center',
     justifyContent: 'center',
-  },
-  saveBtn: {
-    backgroundColor: '#10B981',
-    paddingVertical: 14,
-    borderRadius: 16,
-    alignItems: 'center',
-    justifyContent: 'center',
-  },
-  saveBtnText: {
-    color: '#FFFFFF',
-    fontSize: 15,
-    fontWeight: '700',
   },
 });
-

@@ -26,7 +26,10 @@ export interface MissYouGestureProps {
   dailyCount?: number;
   isMutual?: boolean;
   conversationId?: string;
-  onSendMissYou: (recipientId: string, conversationId?: string) => Promise<{ success: boolean; newCount: number }>;
+  onSendMissYou: (
+    recipientId: string,
+    conversationId?: string
+  ) => Promise<{ success: boolean; newCount: number }>;
   compact?: boolean;
 }
 
@@ -42,21 +45,17 @@ export const MissYouGesture: React.FC<MissYouGestureProps> = ({
 }) => {
   const { colors, isDark } = useTheme();
 
-  // Optimistic count states (lifetime & today's count)
   const [localCount, setLocalCount] = useState<number>(currentCount);
   const [localDailyCount, setLocalDailyCount] = useState<number>(dailyCount);
 
-  // References for debounce & concurrency safety
   const lastTapRef = useRef<number>(0);
   const pendingRequestsRef = useRef<number>(0);
 
-  // Animations
   const heartScale = useSharedValue(1);
   const floatY = useSharedValue(0);
   const floatOpacity = useSharedValue(0);
   const floatScale = useSharedValue(0.5);
 
-  // Synchronize when parent prop updates and no optimistic calls are pending
   useEffect(() => {
     if (pendingRequestsRef.current === 0) {
       setLocalCount(currentCount);
@@ -66,24 +65,20 @@ export const MissYouGesture: React.FC<MissYouGestureProps> = ({
 
   const handleTap = () => {
     const now = Date.now();
-    // 120ms debounce to prevent accidental hardware double-click bounces
     if (now - lastTapRef.current < 120) {
       return;
     }
     lastTapRef.current = now;
 
-    // 1. Immediate optimistic UI count increments
     setLocalCount((prev) => prev + 1);
     setLocalDailyCount((prev) => prev + 1);
     pendingRequestsRef.current += 1;
 
-    // 2. Snappy heart spring pulse
     heartScale.value = withSequence(
       withSpring(1.22, { damping: 10, stiffness: 450 }),
       withSpring(1.0, { damping: 12, stiffness: 350 })
     );
 
-    // 3. Floating "+1" animation above the heart
     floatY.value = 0;
     floatOpacity.value = 1;
     floatScale.value = 0.7;
@@ -94,14 +89,12 @@ export const MissYouGesture: React.FC<MissYouGestureProps> = ({
       withTiming(0, { duration: 140 })
     );
 
-    // 4. Subtle haptic feedback
     if (Platform.OS !== 'web') {
       try {
         Haptics.impactAsync(Haptics.ImpactFeedbackStyle.Light);
       } catch {}
     }
 
-    // 5. Send Miss You event to Supabase
     onSendMissYou(recipientId, conversationId)
       .then((res) => {
         pendingRequestsRef.current = Math.max(0, pendingRequestsRef.current - 1);
@@ -110,7 +103,6 @@ export const MissYouGesture: React.FC<MissYouGestureProps> = ({
             setLocalCount(res.newCount);
           }
         } else {
-          // Roll back on network failure
           setLocalCount((prev) => Math.max(0, prev - 1));
           setLocalDailyCount((prev) => Math.max(0, prev - 1));
         }
@@ -135,13 +127,11 @@ export const MissYouGesture: React.FC<MissYouGestureProps> = ({
     ],
   }));
 
-  // Standard conversation row button size is 52px; compact mode for headers is 34px
-  const buttonSize = compact ? 34 : 52;
-  const iconSize = compact ? 16 : 24;
+  const buttonSize = compact ? 34 : 50;
+  const iconSize = compact ? 16 : 22;
 
   return (
     <View style={[styles.container, compact && styles.containerCompact]}>
-      {/* Floating "+1" indicator on tap */}
       <Animated.View
         pointerEvents="none"
         style={[styles.floatingPlusOne, animatedFloatStyle]}
@@ -149,7 +139,6 @@ export const MissYouGesture: React.FC<MissYouGestureProps> = ({
         <Text style={[styles.floatingPlusOneText, { color: colors.tint }]}>+1</Text>
       </Animated.View>
 
-      {/* Direct-Tap Pink Heart Button */}
       <TouchableOpacity
         activeOpacity={0.75}
         onPress={handleTap}
@@ -165,31 +154,24 @@ export const MissYouGesture: React.FC<MissYouGestureProps> = ({
                 width: buttonSize,
                 height: buttonSize,
                 borderRadius: buttonSize / 2,
-                borderColor: isMutual ? '#FF4D8D' : 'rgba(244, 63, 94, 0.35)',
+                borderColor: colors.tint,
               },
             ]}
           >
             <LinearGradient
               colors={
-                isMutual
-                  ? (['#FF4D8D', '#F43F5E'] as const)
-                  : BrandColors.coralGradient
+                isDark ? BrandColors.darkTealGradient : BrandColors.tealGradient
               }
               start={{ x: 0, y: 0 }}
               end={{ x: 1, y: 1 }}
               style={styles.symbolGradient}
             >
-              <Heart
-                size={iconSize}
-                color="#FFFFFF"
-                fill="#FFFFFF"
-              />
+              <Heart size={iconSize} color="#FFFFFF" fill="#FFFFFF" />
             </LinearGradient>
           </View>
         </Animated.View>
       </TouchableOpacity>
 
-      {/* Miss You Counts: Main count centered directly below heart */}
       <View style={styles.countsContainer}>
         <Text
           style={[
@@ -200,18 +182,18 @@ export const MissYouGesture: React.FC<MissYouGestureProps> = ({
           {localCount}
         </Text>
 
-        {/* Daily count (+X today) centered directly below */}
         {localDailyCount > 0 && !compact && (
           <Text style={[styles.dailyText, { color: colors.textSecondary }]}>
             +{localDailyCount} today
           </Text>
         )}
 
-        {/* Mutual indicator if active and no daily count yet */}
         {isMutual && !compact && localDailyCount === 0 && (
           <View style={styles.mutualIndicatorRow}>
-            <Sparkles size={8} color="#FF4D8D" />
-            <Text style={styles.mutualIndicatorText}>Mutual</Text>
+            <Sparkles size={8} color={colors.tint} />
+            <Text style={[styles.mutualIndicatorText, { color: colors.tint }]}>
+              Mutual
+            </Text>
           </View>
         )}
       </View>
@@ -252,17 +234,6 @@ const styles = StyleSheet.create({
     alignItems: 'center',
     justifyContent: 'center',
     overflow: 'hidden',
-    ...Platform.select({
-      ios: {
-        shadowColor: '#000',
-        shadowOffset: { width: 0, height: 1 },
-        shadowOpacity: 0.1,
-        shadowRadius: 2,
-      },
-      android: {
-        elevation: 1,
-      },
-    }),
   },
   symbolGradient: {
     width: '100%',
@@ -294,10 +265,8 @@ const styles = StyleSheet.create({
     marginTop: 1,
   },
   mutualIndicatorText: {
-    fontSize: 8,
+    fontSize: 8.5,
     fontWeight: '800',
-    color: '#FF4D8D',
     letterSpacing: 0.2,
-    textTransform: 'uppercase',
   },
 });

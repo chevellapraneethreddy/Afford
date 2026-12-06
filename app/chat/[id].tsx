@@ -1,4 +1,4 @@
-import React, { useEffect, useRef, useState } from 'react';
+import React, { useEffect, useMemo, useRef, useState } from 'react';
 import {
   FlatList,
   Image,
@@ -20,13 +20,18 @@ import {
   Heart,
   ImageIcon,
   Mic,
-  MoreVertical,
   Play,
   Send,
+  Sparkles,
 } from 'lucide-react-native';
 import { ConnectionQuestionCard } from '@/components/ConnectionQuestionCard';
+import {
+  computeConversationEffortAssessment,
+  DynamicEffortBackground,
+} from '@/components/DynamicEffortBackground';
 import { MilestoneCelebrationModal } from '@/components/MilestoneCelebrationModal';
 import { MissYouGesture } from '@/components/MissYouGesture';
+import { ProfileAvatar } from '@/components/ProfileAvatar';
 import { VoicePostcardRecorder } from '@/components/VoicePostcardRecorder';
 import { BrandColors } from '@/constants/Colors';
 import { useAuth } from '@/context/AuthContext';
@@ -34,10 +39,10 @@ import { useTheme } from '@/context/ThemeContext';
 import { Message } from '@/types';
 
 const CHAT_ICEBREAKERS = [
-  'Miss you! ❤️',
-  'Thinking of you',
+  'Thinking of you 💚',
+  'How is your day going?',
   'Coffee soon? ☕',
-  'Hope you have an amazing day 🌟',
+  'Hope you have an amazing day ✨',
 ];
 
 export default function ChatScreen() {
@@ -46,7 +51,10 @@ export default function ChatScreen() {
   const {
     conversations,
     messages,
+    missYouHistory,
     sendMessage,
+    getConversationFireEffect,
+    setConversationFireEffect,
     sendMissYouGesture,
     markUserActive,
     user,
@@ -58,7 +66,59 @@ export default function ChatScreen() {
 
   const conversation = conversations.find((c) => c.id === id);
   const friend = conversation?.otherUser;
-  const conversationMessages = (id && messages[id]) || [];
+  const conversationMessages = useMemo(
+    () => (id && messages[id]) || [],
+    [id, messages]
+  );
+
+  const isOneToOne = !conversation?.isGroup;
+  const fireEffectEnabled = id ? getConversationFireEffect(id) : true;
+
+  const { yourEfforts, theirEfforts, totalEfforts, effortAssessment } = useMemo(() => {
+    const myId = user?.id;
+    const friendId = friend?.id;
+    const myMsgs = conversationMessages.filter((m) => m.senderId === myId).length;
+    const theirMsgs = conversationMessages.filter((m) => m.senderId !== myId).length;
+
+    const sentMissYous = friendId
+      ? Math.max(
+          conversation?.missYouCount || 0,
+          (missYouHistory || []).filter(
+            (ev) => ev.senderId === myId && ev.recipientId === friendId
+          ).length
+        )
+      : conversation?.missYouCount || 0;
+
+    const receivedMissYous = friendId
+      ? (missYouHistory || []).filter(
+          (ev) => ev.senderId === friendId && ev.recipientId === myId
+        ).length
+      : 0;
+
+    const myScore = myMsgs + sentMissYous * 2;
+    const theirScore = theirMsgs + receivedMissYous * 2;
+    const assessed = computeConversationEffortAssessment({
+      yourEfforts: myScore,
+      theirEfforts: theirScore,
+      streakDays: conversation?.streakDays || 0,
+      isMutualMissYou: Boolean(conversation?.isMutualMissYou),
+    });
+
+    return {
+      yourEfforts: myScore,
+      theirEfforts: theirScore,
+      totalEfforts: myScore + theirScore,
+      effortAssessment: assessed,
+    };
+  }, [
+    user?.id,
+    friend?.id,
+    conversationMessages,
+    conversation?.missYouCount,
+    conversation?.streakDays,
+    conversation?.isMutualMissYou,
+    missYouHistory,
+  ]);
 
   const [inputText, setInputText] = useState('');
   const [isRecordingVoice, setIsRecordingVoice] = useState(false);
@@ -70,7 +130,6 @@ export default function ChatScreen() {
     connectionQuestions[0];
 
   useEffect(() => {
-    // Scroll to bottom on initial load or new message
     if (flatListRef.current && conversationMessages.length > 0) {
       setTimeout(() => {
         flatListRef.current?.scrollToEnd({ animated: true });
@@ -78,7 +137,6 @@ export default function ChatScreen() {
     }
   }, [conversationMessages.length]);
 
-  // Keep presence status Active now while interacting in chat
   useEffect(() => {
     if (friend?.id && markUserActive) {
       markUserActive(friend.id, id);
@@ -134,7 +192,7 @@ export default function ChatScreen() {
       >
         {isMe ? (
           <LinearGradient
-            colors={BrandColors.coralGradient}
+            colors={isDark ? BrandColors.darkTealGradient : BrandColors.tealGradient}
             start={{ x: 0, y: 0 }}
             end={{ x: 1, y: 1 }}
             style={[styles.messageBubble, styles.bubbleMe]}
@@ -144,7 +202,7 @@ export default function ChatScreen() {
             ) : item.mediaType === 'voice' ? (
               <View style={styles.voiceMessageContainer}>
                 <View style={styles.playBtnCircleMe}>
-                  <Play size={14} color="#F43F5E" fill="#F43F5E" />
+                  <Play size={14} color={colors.tint} fill={colors.tint} />
                 </View>
                 <View style={styles.waveformBars}>
                   {[12, 20, 16, 26, 14, 22, 10, 18].map((h, i) => (
@@ -158,7 +216,10 @@ export default function ChatScreen() {
             )}
 
             <Text style={styles.messageTimeMe}>
-              {new Date(item.createdAt).toLocaleTimeString([], { hour: '2-digit', minute: '2-digit' })}
+              {new Date(item.createdAt).toLocaleTimeString([], {
+                hour: '2-digit',
+                minute: '2-digit',
+              })}
             </Text>
           </LinearGradient>
         ) : (
@@ -166,7 +227,10 @@ export default function ChatScreen() {
             style={[
               styles.messageBubble,
               styles.bubbleFriend,
-              { backgroundColor: colors.card, borderColor: colors.border },
+              {
+                backgroundColor: isDark ? colors.card : 'rgba(255, 255, 255, 0.94)',
+                borderColor: colors.border,
+              },
             ]}
           >
             {item.mediaType === 'image' && item.mediaUrl ? (
@@ -190,7 +254,10 @@ export default function ChatScreen() {
             )}
 
             <Text style={[styles.messageTimeFriend, { color: colors.textMuted }]}>
-              {new Date(item.createdAt).toLocaleTimeString([], { hour: '2-digit', minute: '2-digit' })}
+              {new Date(item.createdAt).toLocaleTimeString([], {
+                hour: '2-digit',
+                minute: '2-digit',
+              })}
             </Text>
           </View>
         )}
@@ -201,7 +268,12 @@ export default function ChatScreen() {
   return (
     <SafeAreaView style={[styles.safeArea, { backgroundColor: colors.background }]}>
       {/* Chat Header */}
-      <View style={[styles.header, { backgroundColor: colors.background, borderBottomColor: colors.border }]}>
+      <View
+        style={[
+          styles.header,
+          { backgroundColor: colors.card, borderBottomColor: colors.border },
+        ]}
+      >
         <View style={styles.headerLeft}>
           <TouchableOpacity onPress={() => router.back()} style={styles.backBtn}>
             <ArrowLeft size={22} color={colors.text} />
@@ -218,53 +290,73 @@ export default function ChatScreen() {
             accessibilityRole="button"
             accessibilityLabel={`View profile of ${friend?.displayName || 'Friend'}`}
           >
-            {friend?.avatarUrl ? (
-              <Image source={{ uri: friend.avatarUrl }} style={styles.headerAvatar} />
-            ) : (
-              <View style={[styles.headerAvatar, { backgroundColor: colors.inputBackground, alignItems: 'center', justifyContent: 'center' }]}>
-                <Text style={{ fontSize: 16, fontWeight: '700', color: colors.tint }}>
-                  {(friend?.displayName || conversation?.name || 'C').charAt(0).toUpperCase()}
-                </Text>
-              </View>
-            )}
-            <View>
+            <ProfileAvatar
+              uri={friend?.avatarUrl}
+              name={friend?.displayName || conversation?.name || 'C'}
+              size={40}
+              isOnline={Boolean(conversation?.isOnline)}
+            />
+            <View style={styles.headerTextCol}>
               <View style={styles.headerNameRow}>
                 <Text style={[styles.headerName, { color: colors.text }]} numberOfLines={1}>
                   {friend?.displayName || conversation?.name || 'Chat'}
                 </Text>
                 {conversation?.isMutualMissYou && (
-                  <View style={styles.headerMutualBadge}>
-                    <Heart size={8} color="#FF4D8D" fill="#FF4D8D" />
+                  <View style={[styles.headerMutualBadge, { backgroundColor: colors.mint }]}>
+                    <Heart size={8} color={colors.tint} fill={colors.tint} />
                   </View>
                 )}
               </View>
               <View style={styles.statusRow}>
                 {conversation?.isOnline ? (
-                  <>
-                    <View style={styles.onlineDot} />
-                    <Text style={[styles.statusText, { color: '#10B981' }]}>Active now</Text>
-                  </>
+                  <Text style={[styles.statusText, { color: colors.tint }]} numberOfLines={1}>
+                    Active now
+                  </Text>
                 ) : (
-                  <Text style={[styles.statusText, { color: colors.textMuted }]}>
+                  <Text style={[styles.statusText, { color: colors.textMuted }]} numberOfLines={1}>
                     {conversation?.lastSeenText || 'Offline'}
                   </Text>
                 )}
                 {conversation?.streakDays && conversation.streakDays > 0 ? (
-                  <View style={[styles.headerStreak, { backgroundColor: isDark ? 'rgba(245,158,11,0.15)' : '#FEF3C7' }]}>
-                    <Flame size={12} color="#F59E0B" fill="#F59E0B" />
-                    <Text style={[styles.headerStreakText, { color: isDark ? '#FCD34D' : '#B45309' }]}>
+                  <View style={[styles.headerStreak, { backgroundColor: colors.mint }]}>
+                    <Flame size={11} color="#D97706" fill="#D97706" />
+                    <Text style={[styles.headerStreakText, { color: colors.tint }]}>
                       {conversation.streakDays}d
                     </Text>
                   </View>
                 ) : null}
+                {isOneToOne && (
+                  <View
+                    style={[
+                      styles.headerEffortPill,
+                      {
+                        backgroundColor: isDark ? colors.mint : '#FFF7F3',
+                        borderColor: isDark ? colors.border : '#F5DCD1',
+                      },
+                    ]}
+                    accessibilityLabel={`Mutual effort ${totalEfforts}, ${effortAssessment.label}`}
+                  >
+                    <Sparkles size={10} color={isDark ? '#F5D5A7' : '#C2744D'} />
+                    <Text
+                      style={[
+                        styles.headerEffortText,
+                        { color: isDark ? colors.textSecondary : '#8F4E30' },
+                      ]}
+                    >
+                      {totalEfforts} · {effortAssessment.level === 'balanced' ? 'Balanced' : effortAssessment.level === 'high' ? 'High' : effortAssessment.level === 'moderate' ? 'Warm' : 'Calm'}
+                    </Text>
+                  </View>
+                )}
                 {conversation?.milestone && (
                   <TouchableOpacity
-                    onPress={() => friend && triggerMilestoneCelebration(conversation.milestone!, friend)}
-                    style={styles.headerMilestonePill}
-                    accessibilityRole="button"
-                    accessibilityLabel={`${conversation.milestone.days} Day Milestone`}
+                    onPress={() =>
+                      friend && triggerMilestoneCelebration(conversation.milestone!, friend)
+                    }
+                    style={[styles.headerMilestonePill, { backgroundColor: colors.mint }]}
                   >
-                    <Text style={styles.headerMilestoneEmoji}>{conversation.milestone.badge}</Text>
+                    <Text style={styles.headerMilestoneEmoji}>
+                      {conversation.milestone.badge}
+                    </Text>
                   </TouchableOpacity>
                 )}
               </View>
@@ -272,98 +364,152 @@ export default function ChatScreen() {
           </TouchableOpacity>
         </View>
 
-        {/* SIGNATURE MISS YOU GESTURE IN CHAT HEADER */}
-        {friend && (
-          <View style={styles.headerRight}>
-            <MissYouGesture
-              recipientId={friend.id}
-              recipientName={friend.displayName}
-              currentCount={conversation?.missYouCount || 0}
-              dailyCount={conversation?.dailyMissYouCount || 0}
-              isMutual={conversation?.isMutualMissYou || false}
-              conversationId={id}
-              onSendMissYou={sendMissYouGesture}
-              compact
-            />
-          </View>
-        )}
+        <View style={styles.headerRightGroup}>
+          {isOneToOne && id ? (
+            <TouchableOpacity
+              onPress={() => setConversationFireEffect(id, !fireEffectEnabled)}
+              style={[
+                styles.fireToggleBtn,
+                fireEffectEnabled
+                  ? {
+                      backgroundColor: isDark ? '#2B1F1B' : '#FFF4EC',
+                      borderColor: isDark ? '#6E4A3E' : '#F3CFC0',
+                    }
+                  : {
+                      backgroundColor: colors.card,
+                      borderColor: colors.border,
+                    },
+              ]}
+              activeOpacity={0.8}
+              accessibilityRole="switch"
+              accessibilityState={{ checked: fireEffectEnabled }}
+              accessibilityLabel={`Fire effect background ${fireEffectEnabled ? 'on' : 'off'}`}
+            >
+              <Flame
+                size={13}
+                color={fireEffectEnabled ? (isDark ? '#F5D5A7' : '#C67449') : colors.textMuted}
+                fill={fireEffectEnabled ? (isDark ? '#F5D5A7' : '#E7A37B') : 'none'}
+              />
+              <Text
+                style={[
+                  styles.fireToggleText,
+                  {
+                    color: fireEffectEnabled
+                      ? isDark
+                        ? '#F5D5A7'
+                        : '#8F4E30'
+                      : colors.textMuted,
+                  },
+                ]}
+              >
+                {fireEffectEnabled ? 'On' : 'Off'}
+              </Text>
+            </TouchableOpacity>
+          ) : null}
+
+          {friend && (
+            <View style={styles.headerRight}>
+              <MissYouGesture
+                recipientId={friend.id}
+                recipientName={friend.displayName}
+                currentCount={conversation?.missYouCount || 0}
+                dailyCount={conversation?.dailyMissYouCount || 0}
+                isMutual={conversation?.isMutualMissYou || false}
+                conversationId={id}
+                onSendMissYou={sendMissYouGesture}
+                compact
+              />
+            </View>
+          )}
+        </View>
       </View>
 
       <KeyboardAvoidingView
         behavior={Platform.OS === 'ios' ? 'padding' : undefined}
         style={{ flex: 1 }}
       >
-        {/* Messages List with Connection Question header */}
-        <FlatList
-          ref={flatListRef}
-          data={conversationMessages}
-          keyExtractor={(item) => item.id}
-          renderItem={renderMessageItem}
-          contentContainerStyle={styles.messagesList}
-          showsVerticalScrollIndicator={false}
-          ListHeaderComponent={
-            partnerQuestion ? (
-              <View style={styles.connectionHeaderArea}>
-                <TouchableOpacity
-                  activeOpacity={0.8}
-                  onPress={() => setShowQuestionCard(!showQuestionCard)}
-                  style={[
-                    styles.questionToggleBtn,
-                    {
-                      backgroundColor: isDark
-                        ? 'rgba(255, 77, 141, 0.12)'
-                        : 'rgba(255, 241, 242, 0.8)',
-                      borderColor: isDark ? 'rgba(255, 77, 141, 0.3)' : 'rgba(255, 77, 141, 0.2)',
-                    },
-                  ]}
-                >
-                  <Heart size={13} color="#FF4D8D" fill="#FF4D8D" />
-                  <Text style={[styles.questionToggleText, { color: colors.tint }]}>
-                    {showQuestionCard
-                      ? 'Hide Connection Question ▲'
-                      : `Today's Question with ${friend?.displayName?.split(' ')[0] || 'Friend'} 💭 ▼`}
-                  </Text>
-                </TouchableOpacity>
-
-                {showQuestionCard && (
-                  <ConnectionQuestionCard
-                    question={partnerQuestion}
-                    partnerName={friend?.displayName}
-                  />
-                )}
-              </View>
-            ) : undefined
-          }
-          ListEmptyComponent={
-            <View style={styles.emptyContainer}>
-              <LinearGradient
-                colors={BrandColors.coralGradient}
-                style={styles.emptyIconCircle}
-              >
-                <Heart size={28} color="#FFFFFF" fill="#FFFFFF" />
-              </LinearGradient>
-              <Text style={[styles.emptyTitle, { color: colors.text }]}>No messages yet</Text>
-              <Text style={[styles.emptySubtitle, { color: colors.textSecondary }]}>
-                Express that you miss them or send a quick warm message below.
-              </Text>
-
-              {/* Quick Icebreakers */}
-              <View style={styles.icebreakersWrap}>
-                {CHAT_ICEBREAKERS.map((prompt, i) => (
+        <DynamicEffortBackground
+          enabled={isOneToOne ? fireEffectEnabled : false}
+          yourEfforts={yourEfforts}
+          theirEfforts={theirEfforts}
+          streakDays={conversation?.streakDays || 0}
+          isMutualMissYou={Boolean(conversation?.isMutualMissYou)}
+        >
+          <FlatList
+            ref={flatListRef}
+            data={conversationMessages}
+            keyExtractor={(item) => item.id}
+            renderItem={renderMessageItem}
+            contentContainerStyle={styles.messagesList}
+            showsVerticalScrollIndicator={false}
+            ListHeaderComponent={
+              partnerQuestion ? (
+                <View style={styles.connectionHeaderArea}>
                   <TouchableOpacity
-                    key={i}
-                    onPress={() => handleSendText(prompt)}
-                    style={[styles.icebreakerChip, { backgroundColor: colors.card, borderColor: colors.border }]}
+                    activeOpacity={0.8}
+                    onPress={() => setShowQuestionCard(!showQuestionCard)}
+                    style={[
+                      styles.questionToggleBtn,
+                      {
+                        backgroundColor: isDark ? colors.mint : 'rgba(255, 255, 255, 0.9)',
+                        borderColor: colors.border,
+                      },
+                    ]}
                   >
-                    <Text style={[styles.icebreakerText, { color: colors.text }]}>{prompt}</Text>
+                    <Heart size={13} color={colors.tint} fill={colors.tint} />
+                    <Text style={[styles.questionToggleText, { color: colors.tint }]}>
+                      {showQuestionCard
+                        ? 'Hide Connection Question ▲'
+                        : `Today's Question with ${friend?.displayName?.split(' ')[0] || 'Friend'} ▼`}
+                    </Text>
                   </TouchableOpacity>
-                ))}
-              </View>
-            </View>
-          }
-        />
 
-        {/* Voice Postcard Interactive Recorder */}
+                  {showQuestionCard && (
+                    <ConnectionQuestionCard
+                      question={partnerQuestion}
+                      partnerName={friend?.displayName}
+                    />
+                  )}
+                </View>
+              ) : undefined
+            }
+            ListEmptyComponent={
+              <View style={styles.emptyContainer}>
+                <LinearGradient
+                  colors={isDark ? BrandColors.darkTealGradient : BrandColors.tealGradient}
+                  style={styles.emptyIconCircle}
+                >
+                  <Heart size={28} color="#FFFFFF" fill="#FFFFFF" />
+                </LinearGradient>
+                <Text style={[styles.emptyTitle, { color: colors.text }]}>No messages yet</Text>
+                <Text style={[styles.emptySubtitle, { color: colors.textSecondary }]}>
+                  Send a warm hello or tap a quick prompt below.
+                </Text>
+
+                <View style={styles.icebreakersWrap}>
+                  {CHAT_ICEBREAKERS.map((prompt, i) => (
+                    <TouchableOpacity
+                      key={i}
+                      onPress={() => handleSendText(prompt)}
+                      style={[
+                        styles.icebreakerChip,
+                        {
+                          backgroundColor: isDark ? colors.lightMint : 'rgba(255, 255, 255, 0.92)',
+                          borderColor: colors.border,
+                        },
+                      ]}
+                    >
+                      <Text style={[styles.icebreakerText, { color: colors.text }]}>
+                        {prompt}
+                      </Text>
+                    </TouchableOpacity>
+                  ))}
+                </View>
+              </View>
+            }
+          />
+        </DynamicEffortBackground>
+
         {isRecordingVoice && (
           <VoicePostcardRecorder
             onSendVoice={handleVoiceRecorded}
@@ -372,16 +518,27 @@ export default function ChatScreen() {
         )}
 
         {/* Input Bar */}
-        <View style={[styles.inputBar, { backgroundColor: colors.background, borderTopColor: colors.border }]}>
+        <View
+          style={[
+            styles.inputBar,
+            { backgroundColor: colors.card, borderTopColor: colors.border },
+          ]}
+        >
           <TouchableOpacity onPress={handleSendImage} style={styles.iconBtn}>
-            <ImageIcon size={22} color={colors.textSecondary} />
+            <ImageIcon size={21} color={colors.textSecondary} />
           </TouchableOpacity>
 
           <TouchableOpacity
             onPress={handleSendVoice}
-            style={[styles.iconBtn, isRecordingVoice && { backgroundColor: 'rgba(244,63,94,0.15)' }]}
+            style={[
+              styles.iconBtn,
+              isRecordingVoice && { backgroundColor: colors.mint },
+            ]}
           >
-            <Mic size={22} color={isRecordingVoice ? '#F43F5E' : colors.textSecondary} />
+            <Mic
+              size={21}
+              color={isRecordingVoice ? colors.tint : colors.textSecondary}
+            />
           </TouchableOpacity>
 
           <TextInput
@@ -408,7 +565,7 @@ export default function ChatScreen() {
             ]}
           >
             <LinearGradient
-              colors={BrandColors.coralGradient}
+              colors={isDark ? BrandColors.darkTealGradient : BrandColors.tealGradient}
               style={styles.sendGradient}
             >
               <Send size={15} color="#FFFFFF" />
@@ -416,7 +573,6 @@ export default function ChatScreen() {
           </TouchableOpacity>
         </View>
 
-        {/* Milestone Celebration Modal */}
         <MilestoneCelebrationModal
           visible={Boolean(milestoneCelebration)}
           milestone={milestoneCelebration?.milestone || null}
@@ -437,13 +593,13 @@ const styles = StyleSheet.create({
     flexDirection: 'row',
     alignItems: 'center',
     justifyContent: 'space-between',
-    paddingHorizontal: 16,
+    paddingHorizontal: 14,
     borderBottomWidth: StyleSheet.hairlineWidth,
   },
   headerLeft: {
     flexDirection: 'row',
     alignItems: 'center',
-    gap: 12,
+    gap: 10,
     flex: 1,
   },
   backBtn: {
@@ -454,11 +610,11 @@ const styles = StyleSheet.create({
     alignItems: 'center',
     gap: 10,
     flex: 1,
+    minWidth: 0,
   },
-  headerAvatar: {
-    width: 40,
-    height: 40,
-    borderRadius: 20,
+  headerTextCol: {
+    flex: 1,
+    minWidth: 0,
   },
   headerNameRow: {
     flexDirection: 'row',
@@ -468,12 +624,12 @@ const styles = StyleSheet.create({
   headerName: {
     fontSize: 15.5,
     fontWeight: '800',
+    flexShrink: 1,
   },
   headerMutualBadge: {
-    width: 14,
-    height: 14,
-    borderRadius: 7,
-    backgroundColor: 'rgba(255, 77, 141, 0.2)',
+    width: 15,
+    height: 15,
+    borderRadius: 7.5,
     alignItems: 'center',
     justifyContent: 'center',
   },
@@ -481,7 +637,6 @@ const styles = StyleSheet.create({
     paddingHorizontal: 5,
     paddingVertical: 1,
     borderRadius: 8,
-    backgroundColor: 'rgba(245, 158, 11, 0.2)',
     marginLeft: 3,
   },
   headerMilestoneEmoji: {
@@ -498,26 +653,20 @@ const styles = StyleSheet.create({
     gap: 6,
     paddingVertical: 8,
     paddingHorizontal: 14,
-    borderRadius: 16,
+    borderRadius: 999,
     borderWidth: 1,
     alignSelf: 'center',
     marginBottom: 6,
   },
   questionToggleText: {
-    fontSize: 11,
+    fontSize: 11.5,
     fontWeight: '800',
   },
   statusRow: {
     flexDirection: 'row',
     alignItems: 'center',
     gap: 5,
-    marginTop: 2,
-  },
-  onlineDot: {
-    width: 7,
-    height: 7,
-    borderRadius: 4,
-    backgroundColor: '#10B981',
+    marginTop: 1,
   },
   statusText: {
     fontSize: 11,
@@ -529,12 +678,43 @@ const styles = StyleSheet.create({
     gap: 3,
     paddingHorizontal: 6,
     paddingVertical: 1,
-    borderRadius: 10,
+    borderRadius: 999,
     marginLeft: 4,
   },
   headerStreakText: {
     fontSize: 10,
     fontWeight: '800',
+  },
+  headerRightGroup: {
+    flexDirection: 'row',
+    alignItems: 'center',
+    gap: 8,
+  },
+  fireToggleBtn: {
+    flexDirection: 'row',
+    alignItems: 'center',
+    gap: 4,
+    paddingHorizontal: 9,
+    paddingVertical: 5,
+    borderRadius: 999,
+    borderWidth: 1,
+  },
+  fireToggleText: {
+    fontSize: 11,
+    fontWeight: '700',
+  },
+  headerEffortPill: {
+    flexDirection: 'row',
+    alignItems: 'center',
+    gap: 3,
+    paddingHorizontal: 6,
+    paddingVertical: 1,
+    borderRadius: 999,
+    borderWidth: StyleSheet.hairlineWidth,
+  },
+  headerEffortText: {
+    fontSize: 10,
+    fontWeight: '700',
   },
   headerRight: {
     alignItems: 'center',
@@ -564,11 +744,6 @@ const styles = StyleSheet.create({
   },
   bubbleMe: {
     borderBottomRightRadius: 4,
-    shadowColor: '#F43F5E',
-    shadowOffset: { width: 0, height: 3 },
-    shadowOpacity: 0.25,
-    shadowRadius: 5,
-    elevation: 2,
   },
   bubbleFriend: {
     borderBottomLeftRadius: 4,
@@ -587,7 +762,7 @@ const styles = StyleSheet.create({
   },
   messageTimeMe: {
     fontSize: 10,
-    color: 'rgba(255, 255, 255, 0.75)',
+    color: 'rgba(255, 255, 255, 0.78)',
     alignSelf: 'flex-end',
     marginTop: 4,
   },
@@ -663,24 +838,24 @@ const styles = StyleSheet.create({
     fontSize: 13,
     textAlign: 'center',
     lineHeight: 18,
-    maxWidth: 240,
+    maxWidth: 250,
   },
   icebreakersWrap: {
     flexDirection: 'row',
     flexWrap: 'wrap',
     gap: 8,
-    marginTop: 16,
+    marginTop: 14,
     justifyContent: 'center',
-    maxWidth: 300,
+    maxWidth: 320,
   },
   icebreakerChip: {
-    paddingHorizontal: 12,
+    paddingHorizontal: 13,
     paddingVertical: 8,
-    borderRadius: 18,
+    borderRadius: 999,
     borderWidth: 1,
   },
   icebreakerText: {
-    fontSize: 12,
+    fontSize: 12.5,
     fontWeight: '600',
   },
   inputBar: {

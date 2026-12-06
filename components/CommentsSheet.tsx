@@ -1,6 +1,5 @@
 import React, { useEffect, useState } from 'react';
 import {
-  Image,
   KeyboardAvoidingView,
   Modal,
   Platform,
@@ -16,6 +15,7 @@ import { useAuth, isValidUUID, toValidUUID } from '@/context/AuthContext';
 import { useTheme } from '@/context/ThemeContext';
 import { supabase } from '@/lib/supabase';
 import { PostComment } from '@/types';
+import { ProfileAvatar } from './ProfileAvatar';
 
 interface CommentsSheetProps {
   visible: boolean;
@@ -23,8 +23,12 @@ interface CommentsSheetProps {
   onClose: () => void;
 }
 
-export const CommentsSheet: React.FC<CommentsSheetProps> = ({ visible, postId, onClose }) => {
-  const { colors, isDark } = useTheme();
+export const CommentsSheet: React.FC<CommentsSheetProps> = ({
+  visible,
+  postId,
+  onClose,
+}) => {
+  const { colors } = useTheme();
   const { user, addPostComment } = useAuth();
   const [inputText, setInputText] = useState('');
   const [localComments, setLocalComments] = useState<PostComment[]>([]);
@@ -97,12 +101,22 @@ export const CommentsSheet: React.FC<CommentsSheetProps> = ({ visible, postId, o
         behavior={Platform.OS === 'ios' ? 'padding' : undefined}
         style={styles.overlay}
       >
-        <View style={[styles.sheet, { backgroundColor: colors.background, borderColor: colors.border }]}>
+        <View
+          style={[
+            styles.sheet,
+            { backgroundColor: colors.card, borderColor: colors.border },
+          ]}
+        >
+          <View style={styles.sheetHandle} />
+
           {/* Header */}
-          <View style={styles.header}>
-            <Text style={[styles.title, { color: colors.text }]}>Comments</Text>
-            <TouchableOpacity onPress={onClose}>
-              <X size={20} color={colors.textSecondary} />
+          <View style={[styles.header, { borderBottomColor: colors.border }]}>
+            <Text style={[styles.title, { color: colors.text }]}>Reflections</Text>
+            <TouchableOpacity
+              onPress={onClose}
+              style={[styles.closeBtn, { backgroundColor: colors.inputBackground }]}
+            >
+              <X size={18} color={colors.textSecondary} />
             </TouchableOpacity>
           </View>
 
@@ -111,25 +125,30 @@ export const CommentsSheet: React.FC<CommentsSheetProps> = ({ visible, postId, o
             {localComments.length === 0 ? (
               <View style={styles.emptyContainer}>
                 <Text style={[styles.emptyText, { color: colors.textSecondary }]}>
-                  Be the first to leave a warm note.
+                  Be the first to leave a thoughtful reflection.
                 </Text>
               </View>
             ) : (
               localComments.map((item) => (
                 <View key={item.id} style={styles.commentRow}>
-                  {item.avatarUrl ? (
-                    <Image source={{ uri: item.avatarUrl }} style={styles.avatar} />
-                  ) : (
-                    <View style={[styles.avatar, { backgroundColor: colors.inputBackground, alignItems: 'center', justifyContent: 'center' }]}>
-                      <Text style={{ fontSize: 13, fontWeight: '700', color: colors.tint }}>
-                        {(item.displayName || 'U').charAt(0).toUpperCase()}
-                      </Text>
-                    </View>
-                  )}
-                  <View style={styles.commentBody}>
+                  <ProfileAvatar
+                    uri={item.avatarUrl}
+                    name={item.displayName}
+                    size={36}
+                  />
+                  <View
+                    style={[
+                      styles.commentBubble,
+                      { backgroundColor: colors.inputBackground, borderColor: colors.border },
+                    ]}
+                  >
                     <View style={styles.commentMeta}>
-                      <Text style={[styles.author, { color: colors.text }]}>{item.displayName}</Text>
-                      <Text style={[styles.time, { color: colors.textMuted }]}>{item.createdAt}</Text>
+                      <Text style={[styles.author, { color: colors.text }]}>
+                        {item.displayName}
+                      </Text>
+                      <Text style={[styles.time, { color: colors.textMuted }]}>
+                        {item.createdAt}
+                      </Text>
                     </View>
                     <Text style={[styles.commentText, { color: colors.textSecondary }]}>
                       {item.comment}
@@ -141,13 +160,25 @@ export const CommentsSheet: React.FC<CommentsSheetProps> = ({ visible, postId, o
           </ScrollView>
 
           {/* Comment Input */}
-          <View style={[styles.inputRow, { backgroundColor: colors.inputBackground, borderTopColor: colors.border }]}>
+          <View
+            style={[
+              styles.inputRow,
+              { backgroundColor: colors.background, borderTopColor: colors.border },
+            ]}
+          >
             <TextInput
-              placeholder="Add a kind comment..."
+              placeholder="Add a warm comment..."
               placeholderTextColor={colors.textMuted}
               value={inputText}
               onChangeText={setInputText}
-              style={[styles.input, { color: colors.text }]}
+              style={[
+                styles.input,
+                {
+                  backgroundColor: colors.inputBackground,
+                  color: colors.text,
+                  borderColor: colors.border,
+                },
+              ]}
             />
             <TouchableOpacity
               onPress={handleSend}
@@ -169,7 +200,7 @@ export const CommentsSheet: React.FC<CommentsSheetProps> = ({ visible, postId, o
 const styles = StyleSheet.create({
   overlay: {
     flex: 1,
-    backgroundColor: 'rgba(0,0,0,0.6)',
+    backgroundColor: 'rgba(16, 26, 27, 0.65)',
     justifyContent: 'flex-end',
   },
   sheet: {
@@ -180,83 +211,100 @@ const styles = StyleSheet.create({
     borderTopLeftRadius: 28,
     borderTopRightRadius: 28,
     borderTopWidth: 1,
-    paddingTop: 16,
+    overflow: 'hidden',
+  },
+  sheetHandle: {
+    width: 40,
+    height: 4,
+    borderRadius: 2,
+    backgroundColor: 'rgba(113, 133, 130, 0.35)',
+    alignSelf: 'center',
+    marginTop: 10,
   },
   header: {
     flexDirection: 'row',
     alignItems: 'center',
     justifyContent: 'space-between',
-    paddingHorizontal: 20,
-    paddingBottom: 14,
+    paddingHorizontal: 18,
+    paddingVertical: 14,
     borderBottomWidth: StyleSheet.hairlineWidth,
-    borderBottomColor: 'rgba(150,150,150,0.2)',
   },
   title: {
     fontSize: 17,
-    fontWeight: '700',
+    fontWeight: '800',
+  },
+  closeBtn: {
+    width: 32,
+    height: 32,
+    borderRadius: 16,
+    alignItems: 'center',
+    justifyContent: 'center',
   },
   list: {
     flex: 1,
-    paddingHorizontal: 20,
-    paddingTop: 14,
+    paddingHorizontal: 16,
+    paddingTop: 12,
   },
   emptyContainer: {
-    paddingVertical: 40,
     alignItems: 'center',
+    justifyContent: 'center',
+    paddingVertical: 48,
   },
   emptyText: {
-    fontSize: 14,
+    fontSize: 13.5,
+    fontWeight: '500',
   },
   commentRow: {
     flexDirection: 'row',
     alignItems: 'flex-start',
-    gap: 12,
-    marginBottom: 16,
+    gap: 10,
+    marginBottom: 12,
   },
-  avatar: {
-    width: 36,
-    height: 36,
-    borderRadius: 18,
-  },
-  commentBody: {
+  commentBubble: {
     flex: 1,
+    borderRadius: 16,
+    borderWidth: 1,
+    paddingHorizontal: 12,
+    paddingVertical: 9,
   },
   commentMeta: {
     flexDirection: 'row',
     alignItems: 'center',
-    gap: 8,
+    justifyContent: 'space-between',
     marginBottom: 2,
   },
   author: {
     fontSize: 13,
-    fontWeight: '700',
+    fontWeight: '800',
   },
   time: {
-    fontSize: 11,
+    fontSize: 10.5,
   },
   commentText: {
-    fontSize: 13,
-    lineHeight: 18,
+    fontSize: 13.5,
+    lineHeight: 19,
   },
   inputRow: {
     flexDirection: 'row',
     alignItems: 'center',
-    paddingHorizontal: 16,
-    paddingVertical: 12,
+    paddingHorizontal: 14,
+    paddingVertical: 10,
     borderTopWidth: StyleSheet.hairlineWidth,
     gap: 10,
   },
   input: {
     flex: 1,
+    borderRadius: 20,
+    borderWidth: 1,
+    paddingHorizontal: 14,
+    paddingVertical: 9,
     fontSize: 14,
-    paddingVertical: 6,
   },
   sendBtn: {
-    width: 36,
-    height: 36,
-    borderRadius: 18,
+    width: 38,
+    height: 38,
+    borderRadius: 19,
     alignItems: 'center',
     justifyContent: 'center',
   },
 });
-

@@ -1,7 +1,6 @@
 import React, { useEffect, useState } from 'react';
 import {
   FlatList,
-  Platform,
   RefreshControl,
   StyleSheet,
   Text,
@@ -18,9 +17,9 @@ import {
   Flame,
   Heart,
   Sparkles,
-  Users,
 } from 'lucide-react-native';
-import { BrandColors } from '../constants/Colors';
+import { EmptyState } from '@/components/EmptyState';
+import { BrandColors, DesignTokens } from '@/constants/Colors';
 import { useAuth } from '@/context/AuthContext';
 import { useTheme } from '@/context/ThemeContext';
 import { MissYouEvent } from '@/types';
@@ -51,15 +50,15 @@ export default function MissYouHistoryScreen() {
     setIsRefreshing(false);
   };
 
-  // Filtered events
   const filteredEvents = missYouHistory.filter((ev) => {
     if (activeFilter === 'received') return ev.recipientId === user?.id;
     if (activeFilter === 'sent') return ev.senderId === user?.id;
     return true;
   });
 
-  // Mutual friends list
-  const mutualConversations = conversations.filter((c) => c.isMutualMissYou && c.otherUser);
+  const mutualConversations = conversations.filter(
+    (c) => c.isMutualMissYou && c.otherUser
+  );
 
   const formatTimestamp = (dateString: string) => {
     try {
@@ -72,12 +71,23 @@ export default function MissYouHistoryScreen() {
       if (diffMinutes < 1) return 'Just now';
       if (diffMinutes < 60) return `${diffMinutes}m ago`;
       if (diffHours < 24 && date.getDate() === now.getDate()) {
-        return `Today at ${date.toLocaleTimeString([], { hour: '2-digit', minute: '2-digit' })}`;
+        return `Today at ${date.toLocaleTimeString([], {
+          hour: '2-digit',
+          minute: '2-digit',
+        })}`;
       }
       if (diffHours < 48) {
-        return `Yesterday at ${date.toLocaleTimeString([], { hour: '2-digit', minute: '2-digit' })}`;
+        return `Yesterday at ${date.toLocaleTimeString([], {
+          hour: '2-digit',
+          minute: '2-digit',
+        })}`;
       }
-      return date.toLocaleDateString([], { month: 'short', day: 'numeric', hour: '2-digit', minute: '2-digit' });
+      return date.toLocaleDateString([], {
+        month: 'short',
+        day: 'numeric',
+        hour: '2-digit',
+        minute: '2-digit',
+      });
     } catch {
       return 'Recently';
     }
@@ -91,36 +101,32 @@ export default function MissYouHistoryScreen() {
       <View
         style={[
           styles.eventCard,
-          {
-            backgroundColor: colors.card,
-            borderColor: colors.border,
-          },
+          { backgroundColor: colors.card, borderColor: colors.border },
+          isDark ? DesignTokens.shadow.cardDark : DesignTokens.shadow.cardLight,
         ]}
       >
         <View style={styles.eventLeft}>
-          {/* Direction Indicator Avatar Halo */}
           <View style={styles.avatarWrapper}>
             <LinearGradient
               colors={
                 isSentByMe
-                  ? BrandColors.coralGradient
-                  : (['#A855F7', '#EC4899'] as const)
+                  ? isDark
+                    ? BrandColors.darkTealGradient
+                    : BrandColors.tealGradient
+                  : (['#007F7B', '#16B8AD'] as const)
               }
               style={styles.avatarGradientRing}
             >
               <View style={styles.avatarInner}>
-                <Heart
-                  size={14}
-                  color="#FFFFFF"
-                  fill="#FFFFFF"
-                />
+                <Heart size={14} color="#FFFFFF" fill="#FFFFFF" />
               </View>
             </LinearGradient>
             <View
               style={[
                 styles.directionBadge,
                 {
-                  backgroundColor: isSentByMe ? '#FF4D8D' : '#8B5CF6',
+                  backgroundColor: isSentByMe ? colors.tint : BrandColors.deepTeal,
+                  borderColor: colors.card,
                 },
               ]}
             >
@@ -132,41 +138,41 @@ export default function MissYouHistoryScreen() {
             </View>
           </View>
 
-          {/* Details */}
           <View style={styles.eventTextGroup}>
             <View style={styles.eventTitleRow}>
               <Text style={[styles.eventName, { color: colors.text }]}>
                 {otherUser?.displayName || 'Friend'}
               </Text>
               {item.isToday && (
-                <View
-                  style={[
-                    styles.todayPill,
-                    {
-                      backgroundColor: isDark
-                        ? 'rgba(255, 77, 141, 0.2)'
-                        : 'rgba(255, 77, 141, 0.12)',
-                    },
-                  ]}
-                >
-                  <Text style={styles.todayPillText}>Today</Text>
+                <View style={[styles.todayPill, { backgroundColor: colors.mint }]}>
+                  <Text
+                    style={[
+                      styles.todayPillText,
+                      {
+                        color: isDark
+                          ? BrandColors.darkMintAccent
+                          : BrandColors.deepTeal,
+                      },
+                    ]}
+                  >
+                    Today
+                  </Text>
                 </View>
               )}
             </View>
 
             <Text style={[styles.eventSubtitle, { color: colors.textSecondary }]}>
               {isSentByMe
-                ? `You sent a Miss You signal`
+                ? 'You sent a Miss You signal'
                 : `${otherUser?.displayName?.split(' ')[0] || 'Friend'} sent you a Miss You`}
             </Text>
 
-            <Text style={[styles.eventTimestamp, { color: colors.textSecondary }]}>
+            <Text style={[styles.eventTimestamp, { color: colors.textMuted }]}>
               {formatTimestamp(item.createdAt)}
             </Text>
           </View>
         </View>
 
-        {/* Quick Chat Shortcut */}
         {item.conversationId && (
           <TouchableOpacity
             onPress={() => {
@@ -177,15 +183,17 @@ export default function MissYouHistoryScreen() {
             }}
             style={[
               styles.chatShortcutBtn,
-              {
-                backgroundColor: isDark
-                  ? 'rgba(255, 77, 141, 0.15)'
-                  : 'rgba(255, 77, 141, 0.08)',
-                borderColor: isDark ? 'rgba(255, 77, 141, 0.3)' : 'rgba(255, 77, 141, 0.2)',
-              },
+              { backgroundColor: colors.mint, borderColor: colors.border },
             ]}
           >
-            <Text style={styles.chatShortcutText}>Chat</Text>
+            <Text
+              style={[
+                styles.chatShortcutText,
+                { color: isDark ? BrandColors.darkMintAccent : BrandColors.deepTeal },
+              ]}
+            >
+              Chat
+            </Text>
           </TouchableOpacity>
         )}
       </View>
@@ -194,11 +202,18 @@ export default function MissYouHistoryScreen() {
 
   return (
     <SafeAreaView style={[styles.safeArea, { backgroundColor: colors.background }]}>
-      {/* Top Header */}
-      <View style={[styles.header, { borderBottomColor: colors.border }]}>
+      <View
+        style={[
+          styles.header,
+          { backgroundColor: colors.background, borderBottomColor: colors.border },
+        ]}
+      >
         <TouchableOpacity
           onPress={() => router.back()}
-          style={[styles.backBtn, { backgroundColor: colors.card, borderColor: colors.border }]}
+          style={[
+            styles.backBtn,
+            { backgroundColor: colors.card, borderColor: colors.border },
+          ]}
           accessibilityRole="button"
           accessibilityLabel="Back"
         >
@@ -206,7 +221,9 @@ export default function MissYouHistoryScreen() {
         </TouchableOpacity>
 
         <View style={styles.headerTitleGroup}>
-          <Text style={[styles.headerTitle, { color: colors.text }]}>Miss You Signals</Text>
+          <Text style={[styles.headerTitle, { color: colors.text }]}>
+            Miss You Signals
+          </Text>
           <Text style={[styles.headerSubtitle, { color: colors.textSecondary }]}>
             Connection History & Mutual Bonds
           </Text>
@@ -229,17 +246,25 @@ export default function MissYouHistoryScreen() {
         }
         ListHeaderComponent={
           <>
-            {/* Summary Statistics Card */}
-            <View style={[styles.statsCard, { backgroundColor: colors.card, borderColor: colors.border }]}>
+            <View
+              style={[
+                styles.statsCard,
+                { backgroundColor: colors.card, borderColor: colors.border },
+                isDark ? DesignTokens.shadow.cardDark : DesignTokens.shadow.cardLight,
+              ]}
+            >
               <LinearGradient
-                colors={['rgba(255, 77, 141, 0.12)', 'rgba(168, 85, 247, 0.06)']}
+                colors={[
+                  isDark ? 'rgba(22, 184, 173, 0.14)' : 'rgba(221, 248, 241, 0.7)',
+                  'transparent',
+                ]}
                 style={StyleSheet.absoluteFill}
               />
 
               <View style={styles.statsCardHeader}>
                 <View style={styles.statsCardTitleRow}>
                   <LinearGradient
-                    colors={BrandColors.coralGradient}
+                    colors={isDark ? BrandColors.darkTealGradient : BrandColors.tealGradient}
                     style={styles.statsMiniIcon}
                   >
                     <Heart size={14} color="#FFFFFF" fill="#FFFFFF" />
@@ -248,13 +273,14 @@ export default function MissYouHistoryScreen() {
                     Miss You Activity
                   </Text>
                 </View>
-                <Text style={[styles.statsLiveBadge, { color: colors.tint }]}>Live Stats</Text>
+                <Text style={[styles.statsLiveBadge, { color: colors.tint }]}>
+                  Live Stats
+                </Text>
               </View>
 
               <View style={styles.statsGrid}>
-                {/* Today Sent */}
-                <View style={[styles.statBox, { borderRightColor: colors.border, borderBottomColor: colors.border }]}>
-                  <Text style={[styles.statNumber, { color: '#FF4D8D' }]}>
+                <View style={styles.statBox}>
+                  <Text style={[styles.statNumber, { color: colors.tint }]}>
                     {todayMissYouSentCount}
                   </Text>
                   <Text style={[styles.statLabel, { color: colors.textSecondary }]}>
@@ -262,9 +288,8 @@ export default function MissYouHistoryScreen() {
                   </Text>
                 </View>
 
-                {/* Today Received */}
-                <View style={[styles.statBox, { borderBottomColor: colors.border }]}>
-                  <Text style={[styles.statNumber, { color: '#A855F7' }]}>
+                <View style={styles.statBox}>
+                  <Text style={[styles.statNumber, { color: colors.accent }]}>
                     {todayMissYouReceivedCount}
                   </Text>
                   <Text style={[styles.statLabel, { color: colors.textSecondary }]}>
@@ -272,8 +297,7 @@ export default function MissYouHistoryScreen() {
                   </Text>
                 </View>
 
-                {/* Lifetime Sent */}
-                <View style={[styles.statBox, { borderRightColor: colors.border }]}>
+                <View style={styles.statBox}>
                   <Text style={[styles.statNumber, { color: colors.text }]}>
                     {user?.missYouSentCount || 0}
                   </Text>
@@ -282,7 +306,6 @@ export default function MissYouHistoryScreen() {
                   </Text>
                 </View>
 
-                {/* Lifetime Received */}
                 <View style={styles.statBox}>
                   <Text style={[styles.statNumber, { color: colors.text }]}>
                     {user?.missYouReceivedCount || 0}
@@ -294,16 +317,12 @@ export default function MissYouHistoryScreen() {
               </View>
             </View>
 
-            {/* Mutual Miss You Highlight Section */}
             {mutualConversations.length > 0 && (
               <View style={styles.mutualSection}>
                 <View style={styles.mutualSectionHeader}>
-                  <Sparkles size={16} color="#FF4D8D" />
+                  <Sparkles size={16} color={colors.tint} />
                   <Text style={[styles.mutualSectionTitle, { color: colors.text }]}>
-                    Mutual Connections
-                  </Text>
-                  <Text style={[styles.mutualSectionSubtitle, { color: colors.textSecondary }]}>
-                    ({mutualConversations.length})
+                    Mutual Connections ({mutualConversations.length})
                   </Text>
                 </View>
 
@@ -311,25 +330,24 @@ export default function MissYouHistoryScreen() {
                   {mutualConversations.map((c) => (
                     <TouchableOpacity
                       key={c.id}
-                      onPress={() => router.push({ pathname: '/chat/[id]', params: { id: c.id } })}
+                      onPress={() =>
+                        router.push({ pathname: '/chat/[id]', params: { id: c.id } })
+                      }
                       style={[
                         styles.mutualChip,
-                        {
-                          backgroundColor: isDark
-                            ? 'rgba(255, 77, 141, 0.15)'
-                            : 'rgba(255, 77, 141, 0.08)',
-                          borderColor: isDark ? 'rgba(255, 77, 141, 0.35)' : 'rgba(255, 77, 141, 0.2)',
-                        },
+                        { backgroundColor: colors.mint, borderColor: colors.border },
                       ]}
                     >
-                      <Heart size={12} color="#FF4D8D" fill="#FF4D8D" />
+                      <Heart size={12} color={colors.tint} fill={colors.tint} />
                       <Text style={[styles.mutualChipName, { color: colors.text }]}>
                         {c.otherUser?.displayName?.split(' ')[0]}
                       </Text>
                       {c.streakDays && c.streakDays > 0 ? (
                         <View style={styles.mutualChipStreak}>
                           <Flame size={10} color="#F59E0B" fill="#F59E0B" />
-                          <Text style={styles.mutualChipStreakText}>{c.streakDays}d</Text>
+                          <Text style={styles.mutualChipStreakText}>
+                            {c.streakDays}d
+                          </Text>
                         </View>
                       ) : null}
                     </TouchableOpacity>
@@ -338,7 +356,6 @@ export default function MissYouHistoryScreen() {
               </View>
             )}
 
-            {/* Filter Tabs */}
             <View style={styles.filterTabsRow}>
               {(['all', 'received', 'sent'] as FilterType[]).map((tab) => {
                 const isActive = activeFilter === tab;
@@ -346,8 +363,8 @@ export default function MissYouHistoryScreen() {
                   tab === 'all'
                     ? `All (${missYouHistory.length})`
                     : tab === 'received'
-                    ? `Received ❤️`
-                    : `Sent 💌`;
+                    ? 'Received'
+                    : 'Sent';
 
                 return (
                   <TouchableOpacity
@@ -355,13 +372,13 @@ export default function MissYouHistoryScreen() {
                     onPress={() => setActiveFilter(tab)}
                     style={[
                       styles.filterTab,
-                      {
-                        backgroundColor: isActive
-                          ? colors.tint
-                          : isDark
-                          ? 'rgba(255, 255, 255, 0.06)'
-                          : '#F1F5F9',
-                      },
+                      isActive
+                        ? { backgroundColor: colors.tint }
+                        : {
+                            backgroundColor: colors.card,
+                            borderColor: colors.border,
+                            borderWidth: 1,
+                          },
                     ]}
                   >
                     <Text
@@ -382,21 +399,17 @@ export default function MissYouHistoryScreen() {
           </>
         }
         ListEmptyComponent={
-          <View style={styles.emptyContainer}>
-            <View style={[styles.emptyIconCircle, { backgroundColor: isDark ? 'rgba(255, 77, 141, 0.15)' : 'rgba(255, 77, 141, 0.08)' }]}>
-              <Heart size={32} color={colors.tint} />
-            </View>
-            <Text style={[styles.emptyTitle, { color: colors.text }]}>
-              {activeFilter === 'received'
+          <EmptyState
+            icon={<Heart size={26} color={colors.tint} />}
+            title={
+              activeFilter === 'received'
                 ? 'No received signals yet'
                 : activeFilter === 'sent'
                 ? 'No sent signals yet'
-                : 'No Miss You signals yet'}
-            </Text>
-            <Text style={[styles.emptySubtitle, { color: colors.textSecondary }]}>
-              Tap the glowing pink heart beside any friend in your messages list to send them an instant signal!
-            </Text>
-          </View>
+                : 'No Miss You signals yet'
+            }
+            subtitle="Tap the heart icon beside any friend in your Messages list to send a thoughtful signal."
+          />
         }
       />
     </SafeAreaView>
@@ -411,14 +424,14 @@ const styles = StyleSheet.create({
     flexDirection: 'row',
     alignItems: 'center',
     justifyContent: 'space-between',
-    paddingHorizontal: 18,
+    paddingHorizontal: 16,
     paddingVertical: 12,
-    borderBottomWidth: 1,
+    borderBottomWidth: StyleSheet.hairlineWidth,
   },
   backBtn: {
-    width: 40,
-    height: 40,
-    borderRadius: 20,
+    width: 38,
+    height: 38,
+    borderRadius: 14,
     alignItems: 'center',
     justifyContent: 'center',
     borderWidth: 1,
@@ -427,30 +440,30 @@ const styles = StyleSheet.create({
     alignItems: 'center',
   },
   headerTitle: {
-    fontSize: 18,
+    fontSize: 17,
     fontWeight: '800',
   },
   headerSubtitle: {
     fontSize: 11,
     fontWeight: '500',
-    marginTop: 2,
+    marginTop: 1,
   },
   listContent: {
     padding: 16,
     paddingBottom: 40,
   },
   statsCard: {
-    borderRadius: 24,
+    borderRadius: 22,
     borderWidth: 1,
     overflow: 'hidden',
     padding: 18,
-    marginBottom: 20,
+    marginBottom: 18,
   },
   statsCardHeader: {
     flexDirection: 'row',
     alignItems: 'center',
     justifyContent: 'space-between',
-    marginBottom: 16,
+    marginBottom: 14,
   },
   statsCardTitleRow: {
     flexDirection: 'row',
@@ -477,30 +490,25 @@ const styles = StyleSheet.create({
   statsGrid: {
     flexDirection: 'row',
     flexWrap: 'wrap',
-    borderRadius: 16,
-    overflow: 'hidden',
   },
   statBox: {
     width: '50%',
-    paddingVertical: 14,
-    paddingHorizontal: 12,
+    paddingVertical: 12,
+    paddingHorizontal: 10,
     alignItems: 'center',
     justifyContent: 'center',
-    borderWidth: 0.5,
-    borderColor: 'transparent',
   },
   statNumber: {
-    fontSize: 26,
+    fontSize: 25,
     fontWeight: '900',
-    letterSpacing: 0.5,
   },
   statLabel: {
-    fontSize: 11,
+    fontSize: 11.5,
     fontWeight: '600',
     marginTop: 2,
   },
   mutualSection: {
-    marginBottom: 20,
+    marginBottom: 18,
   },
   mutualSectionHeader: {
     flexDirection: 'row',
@@ -511,10 +519,6 @@ const styles = StyleSheet.create({
   mutualSectionTitle: {
     fontSize: 14,
     fontWeight: '800',
-  },
-  mutualSectionSubtitle: {
-    fontSize: 12,
-    fontWeight: '600',
   },
   mutualChipsRow: {
     flexDirection: 'row',
@@ -527,11 +531,11 @@ const styles = StyleSheet.create({
     gap: 6,
     paddingHorizontal: 12,
     paddingVertical: 8,
-    borderRadius: 18,
+    borderRadius: 999,
     borderWidth: 1,
   },
   mutualChipName: {
-    fontSize: 12,
+    fontSize: 12.5,
     fontWeight: '700',
   },
   mutualChipStreak: {
@@ -544,7 +548,7 @@ const styles = StyleSheet.create({
     borderRadius: 8,
   },
   mutualChipStreakText: {
-    fontSize: 9,
+    fontSize: 9.5,
     fontWeight: '800',
     color: '#F59E0B',
   },
@@ -556,7 +560,7 @@ const styles = StyleSheet.create({
   filterTab: {
     paddingHorizontal: 14,
     paddingVertical: 8,
-    borderRadius: 16,
+    borderRadius: 999,
   },
   filterTabText: {
     fontSize: 12,
@@ -590,7 +594,7 @@ const styles = StyleSheet.create({
     width: 40,
     height: 40,
     borderRadius: 20,
-    backgroundColor: 'rgba(0, 0, 0, 0.25)',
+    backgroundColor: 'rgba(16, 26, 27, 0.2)',
     alignItems: 'center',
     justifyContent: 'center',
   },
@@ -604,7 +608,6 @@ const styles = StyleSheet.create({
     alignItems: 'center',
     justifyContent: 'center',
     borderWidth: 1.5,
-    borderColor: '#FFFFFF',
   },
   eventTextGroup: {
     flex: 1,
@@ -624,9 +627,8 @@ const styles = StyleSheet.create({
     borderRadius: 8,
   },
   todayPillText: {
-    fontSize: 9,
+    fontSize: 9.5,
     fontWeight: '800',
-    color: '#FF4D8D',
   },
   eventSubtitle: {
     fontSize: 12,
@@ -634,45 +636,18 @@ const styles = StyleSheet.create({
     marginTop: 2,
   },
   eventTimestamp: {
-    fontSize: 10,
+    fontSize: 10.5,
     fontWeight: '500',
     marginTop: 2,
   },
   chatShortcutBtn: {
-    paddingHorizontal: 12,
-    paddingVertical: 6,
-    borderRadius: 14,
+    paddingHorizontal: 13,
+    paddingVertical: 7,
+    borderRadius: 999,
     borderWidth: 1,
   },
   chatShortcutText: {
-    fontSize: 11,
-    fontWeight: '700',
-    color: '#FF4D8D',
-  },
-  emptyContainer: {
-    alignItems: 'center',
-    justifyContent: 'center',
-    paddingVertical: 50,
-    paddingHorizontal: 24,
-  },
-  emptyIconCircle: {
-    width: 64,
-    height: 64,
-    borderRadius: 32,
-    alignItems: 'center',
-    justifyContent: 'center',
-    marginBottom: 16,
-  },
-  emptyTitle: {
-    fontSize: 16,
+    fontSize: 12,
     fontWeight: '800',
-    marginBottom: 6,
-    textAlign: 'center',
-  },
-  emptySubtitle: {
-    fontSize: 13,
-    fontWeight: '500',
-    textAlign: 'center',
-    lineHeight: 18,
   },
 });

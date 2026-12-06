@@ -29,7 +29,7 @@ export const VoicePostcardRecorder: React.FC<VoicePostcardRecorderProps> = ({
   onSendVoice,
   onCancel,
 }) => {
-  const { colors, isDark } = useTheme();
+  const { colors } = useTheme();
   const [recordedUri, setRecordedUri] = useState<string | null>(null);
   const [recordSeconds, setRecordSeconds] = useState<number>(0);
   const [isSimulating, setIsSimulating] = useState<boolean>(false);
@@ -52,7 +52,10 @@ export const VoicePostcardRecorder: React.FC<VoicePostcardRecorderProps> = ({
     try {
       const permission = await requestRecordingPermissionsAsync();
       if (!permission.granted) {
-        Alert.alert('Microphone Access Needed', 'Please allow microphone access to record voice postcards.');
+        Alert.alert(
+          'Microphone Access Needed',
+          'Please allow microphone access to record voice postcards.'
+        );
         return;
       }
 
@@ -100,7 +103,7 @@ export const VoicePostcardRecorder: React.FC<VoicePostcardRecorderProps> = ({
         setIsSimulating(false);
         setRecordedUri('simulated_voice_postcard.m4a');
       }
-    } catch (e) {
+    } catch {
       setIsSimulating(false);
       setRecordedUri('simulated_voice_postcard.m4a');
     }
@@ -114,9 +117,7 @@ export const VoicePostcardRecorder: React.FC<VoicePostcardRecorderProps> = ({
       } else {
         player.play();
       }
-    } catch (e) {
-      // fallback
-    }
+    } catch {}
   };
 
   const formatTime = (totalSeconds: number) => {
@@ -132,62 +133,101 @@ export const VoicePostcardRecorder: React.FC<VoicePostcardRecorderProps> = ({
   };
 
   return (
-    <View style={[styles.container, { backgroundColor: isDark ? '#1A1D2D' : '#FFF1F2', borderColor: colors.border }]}>
+    <View
+      style={[
+        styles.container,
+        { backgroundColor: colors.lightMint, borderColor: colors.border },
+      ]}
+    >
       <View style={styles.topRow}>
         <View style={styles.recordIndicator}>
-          <View style={[styles.redDot, isRecording && styles.blinkingDot]} />
-          <Text style={[styles.timerText, { color: colors.text }]}>
-            {isRecording ? 'Recording Voice Postcard...' : recordedUri ? 'Voice Postcard Ready' : 'Voice Postcard'}
-          </Text>
-        </View>
-        <Text style={[styles.durationBadge, { color: colors.tint }]}>{formatTime(recordSeconds)}</Text>
-      </View>
-
-      {/* Dynamic Waveform Visualizer */}
-      <View style={styles.waveformContainer}>
-        {[4, 12, 22, 16, 28, 14, 20, 32, 18, 10, 24, 15, 30, 8, 19, 12].map((height, i) => (
           <View
-            key={i}
             style={[
-              styles.waveBar,
-              {
-                height: isRecording ? Math.max(6, (height * (recordSeconds % 3 + 1)) % 32) : height,
-                backgroundColor: colors.tint,
-              },
+              styles.dot,
+              { backgroundColor: isRecording ? '#EF4444' : colors.tint },
             ]}
           />
-        ))}
+          <Text style={[styles.timerText, { color: colors.text }]}>
+            {isRecording
+              ? 'Recording Voice Postcard...'
+              : recordedUri
+              ? 'Voice Postcard Ready'
+              : 'Voice Postcard'}
+          </Text>
+        </View>
+        <Text style={[styles.durationBadge, { color: colors.tint }]}>
+          {formatTime(recordSeconds)}
+        </Text>
       </View>
 
-      {/* Controls */}
+      <View style={styles.waveformContainer}>
+        {[4, 12, 22, 16, 28, 14, 20, 32, 18, 10, 24, 15, 30, 8, 19, 12].map(
+          (height, i) => (
+            <View
+              key={i}
+              style={[
+                styles.waveBar,
+                {
+                  height: isRecording
+                    ? Math.max(6, (height * ((recordSeconds % 3) + 1)) % 32)
+                    : height,
+                  backgroundColor: colors.tint,
+                },
+              ]}
+            />
+          )
+        )}
+      </View>
+
       <View style={styles.controlsRow}>
-        <TouchableOpacity onPress={onCancel} style={[styles.actionBtn, { backgroundColor: colors.inputBackground }]}>
+        <TouchableOpacity
+          onPress={onCancel}
+          style={[styles.actionBtn, { backgroundColor: colors.card }]}
+        >
           <Trash2 size={18} color="#EF4444" />
         </TouchableOpacity>
 
         {!isRecording && !recordedUri && (
-          <TouchableOpacity onPress={startRecording} style={[styles.recordMainBtn, { backgroundColor: colors.tint }]}>
-            <Mic size={22} color="#FFFFFF" />
+          <TouchableOpacity
+            onPress={startRecording}
+            style={[styles.recordMainBtn, { backgroundColor: colors.tint }]}
+          >
+            <Mic size={20} color="#FFFFFF" />
             <Text style={styles.recordMainBtnText}>Tap to Record</Text>
           </TouchableOpacity>
         )}
 
         {isRecording && (
-          <TouchableOpacity onPress={stopRecording} style={[styles.recordMainBtn, { backgroundColor: '#EF4444' }]}>
-            <Pause size={22} color="#FFFFFF" />
+          <TouchableOpacity
+            onPress={stopRecording}
+            style={[styles.recordMainBtn, { backgroundColor: '#EF4444' }]}
+          >
+            <Pause size={20} color="#FFFFFF" />
             <Text style={styles.recordMainBtnText}>Done Recording</Text>
           </TouchableOpacity>
         )}
 
         {recordedUri && (
-          <TouchableOpacity onPress={playRecordedAudio} style={[styles.recordMainBtn, { backgroundColor: colors.tint }]}>
-            {playerStatus.playing ? <Pause size={20} color="#FFFFFF" /> : <Play size={20} color="#FFFFFF" fill="#FFFFFF" />}
-            <Text style={styles.recordMainBtnText}>{playerStatus.playing ? 'Pause Preview' : 'Play Preview'}</Text>
+          <TouchableOpacity
+            onPress={playRecordedAudio}
+            style={[styles.recordMainBtn, { backgroundColor: colors.tint }]}
+          >
+            {playerStatus.playing ? (
+              <Pause size={20} color="#FFFFFF" />
+            ) : (
+              <Play size={20} color="#FFFFFF" fill="#FFFFFF" />
+            )}
+            <Text style={styles.recordMainBtnText}>
+              {playerStatus.playing ? 'Pause Preview' : 'Play Preview'}
+            </Text>
           </TouchableOpacity>
         )}
 
         {recordedUri && (
-          <TouchableOpacity onPress={handleSend} style={[styles.sendBtn, { backgroundColor: colors.tint }]}>
+          <TouchableOpacity
+            onPress={handleSend}
+            style={[styles.sendBtn, { backgroundColor: colors.tint }]}
+          >
             <Send size={18} color="#FFFFFF" />
           </TouchableOpacity>
         )}
@@ -215,14 +255,10 @@ const styles = StyleSheet.create({
     alignItems: 'center',
     gap: 8,
   },
-  redDot: {
+  dot: {
     width: 10,
     height: 10,
     borderRadius: 5,
-    backgroundColor: '#EF4444',
-  },
-  blinkingDot: {
-    opacity: 0.8,
   },
   timerText: {
     fontSize: 13,
@@ -262,8 +298,8 @@ const styles = StyleSheet.create({
     alignItems: 'center',
     justifyContent: 'center',
     gap: 8,
-    paddingVertical: 10,
-    borderRadius: 16,
+    paddingVertical: 11,
+    borderRadius: 999,
   },
   recordMainBtnText: {
     color: '#FFFFFF',

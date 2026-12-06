@@ -196,9 +196,9 @@ export default function StoryViewerScreen() {
           {currentStory.user?.avatarUrl && !currentStory.user.avatarUrl.includes('534528741775') ? (
             <Image source={{ uri: currentStory.user.avatarUrl }} style={styles.avatar} />
           ) : (
-            <View style={[styles.avatar, { backgroundColor: '#F43F5E', alignItems: 'center', justifyContent: 'center' }]}>
+            <View style={[styles.avatar, { backgroundColor: BrandColors.primaryTeal, alignItems: 'center', justifyContent: 'center' }]}>
               <Text style={{ color: '#FFFFFF', fontWeight: '800', fontSize: 16 }}>
-                {(currentStory.user?.displayName || 'P').charAt(0).toUpperCase()}
+                {(currentStory.user?.displayName || 'A').charAt(0).toUpperCase()}
               </Text>
             </View>
           )}
@@ -212,7 +212,7 @@ export default function StoryViewerScreen() {
                 </View>
               )}
             </View>
-            <Text style={styles.timeAgo}>4h ago</Text>
+            <Text style={styles.timeAgo}>Moment</Text>
           </View>
         </View>
 
@@ -250,7 +250,7 @@ export default function StoryViewerScreen() {
           >
             <Eye size={16} color="#FFFFFF" />
             <Text style={styles.viewersCountText}>
-              {currentStory.viewsCount || 42} Viewers
+              {currentStory.viewsCount ?? 0} Viewers
             </Text>
           </TouchableOpacity>
         ) : (
@@ -274,7 +274,7 @@ export default function StoryViewerScreen() {
         <View style={styles.modalOverlay}>
           <View style={styles.viewersSheet}>
             <View style={styles.viewersSheetHeader}>
-              <Text style={styles.viewersSheetTitle}>Story Viewers (42)</Text>
+              <Text style={styles.viewersSheetTitle}>Story Viewers ({currentStory.viewsCount ?? 0})</Text>
               <TouchableOpacity onPress={() => setShowViewersModal(false)}>
                 <X size={20} color="#FFFFFF" />
               </TouchableOpacity>
@@ -450,13 +450,13 @@ const styles = StyleSheet.create({
     width: 46,
     height: 46,
     borderRadius: 23,
-    backgroundColor: '#F43F5E',
+    backgroundColor: '#009E9A',
     alignItems: 'center',
     justifyContent: 'center',
   },
   errorContainer: {
     flex: 1,
-    backgroundColor: '#000',
+    backgroundColor: '#101A1B',
     alignItems: 'center',
     justifyContent: 'center',
     gap: 16,
@@ -466,7 +466,7 @@ const styles = StyleSheet.create({
     fontSize: 16,
   },
   closeBtn: {
-    backgroundColor: '#F43F5E',
+    backgroundColor: '#009E9A',
     paddingHorizontal: 20,
     paddingVertical: 10,
     borderRadius: 12,
@@ -477,11 +477,11 @@ const styles = StyleSheet.create({
   },
   modalOverlay: {
     flex: 1,
-    backgroundColor: 'rgba(0,0,0,0.7)',
+    backgroundColor: 'rgba(16, 26, 27, 0.72)',
     justifyContent: 'flex-end',
   },
   viewersSheet: {
-    backgroundColor: '#161926',
+    backgroundColor: '#182526',
     borderTopLeftRadius: 28,
     borderTopRightRadius: 28,
     padding: 20,

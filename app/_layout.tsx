@@ -1,5 +1,5 @@
 import React, { useEffect } from 'react';
-import { Platform, StyleSheet, useWindowDimensions, View } from 'react-native';
+import { Platform, useWindowDimensions } from 'react-native';
 import { Stack } from 'expo-router';
 import * as SplashScreen from 'expo-splash-screen';
 import { StatusBar } from 'expo-status-bar';
@@ -61,6 +61,10 @@ function RootLayoutNav() {
         <Stack.Screen name="(tabs)" options={{ headerShown: false }} />
         <Stack.Screen name="chat/[id]" options={{ headerShown: false }} />
         <Stack.Screen name="user/[id]" options={{ headerShown: false }} />
+        <Stack.Screen name="effort" options={{ headerShown: false }} />
+        <Stack.Screen name="business" options={{ headerShown: false }} />
+        <Stack.Screen name="miss-you-history" options={{ headerShown: false }} />
+        <Stack.Screen name="friendship/[id]" options={{ headerShown: false }} />
         <Stack.Screen
           name="story/[id]"
           options={{

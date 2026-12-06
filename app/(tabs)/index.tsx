@@ -1,4 +1,4 @@
-import React, { useCallback, useEffect, useState } from 'react';
+import React, { useCallback, useEffect, useMemo, useState } from 'react';
 import {
   FlatList,
   Platform,
@@ -9,43 +9,62 @@ import {
   View,
 } from 'react-native';
 import AsyncStorage from '@react-native-async-storage/async-storage';
-import { usePathname } from 'expo-router';
+import { router, usePathname } from 'expo-router';
 import { SafeAreaView } from 'react-native-safe-area-context';
-import { Flame, Sparkles } from 'lucide-react-native';
-import { AffordHeader } from '@/components/AffordHeader';
+import { Sparkles } from 'lucide-react-native';
+import { AppHeader } from '@/components/AppHeader';
 import { DailyPromptCard } from '@/components/DailyPromptCard';
+import { EffortCard } from '@/components/EffortCard';
+import { EmptyState } from '@/components/EmptyState';
 import { OnThisDayCard } from '@/components/OnThisDayCard';
 import { PostCard } from '@/components/PostCard';
+import { ProfileAvatar } from '@/components/ProfileAvatar';
 import { StoryCarousel } from '@/components/StoryCarousel';
 import { WelcomeOnboardingModal } from '@/components/WelcomeOnboardingModal';
 import { useAuth, isValidSocialPost } from '@/context/AuthContext';
 import { useTheme } from '@/context/ThemeContext';
 import { Post } from '@/types';
 
-type FeedFilter = 'all' | 'close_circle' | 'favorites';
+type HomeSegment = 'discover' | 'for_you';
+type FeedFilter = 'all' | 'close_circle';
 
 const FEED_VIEWABILITY_CONFIG = {
   itemVisiblePercentThreshold: 40,
 };
 
 export default function HomeScreen() {
-  const { colors, isDark } = useTheme();
+  const { colors } = useTheme();
   const pathname = usePathname();
   const isFocused = pathname === '/' || pathname === '/(tabs)' || pathname === '';
-  const { posts, user, onThisDayMemories, refreshPosts, refreshUsers } = useAuth();
+  const {
+    posts,
+    user,
+    followingIds,
+    onThisDayMemories,
+    refreshPosts,
+    refreshUsers,
+  } = useAuth();
+
   const [refreshing, setRefreshing] = useState(false);
+  const [segment, setSegment] = useState<HomeSegment>('discover');
   const [activeFilter, setActiveFilter] = useState<FeedFilter>('all');
   const [showWelcomeModal, setShowWelcomeModal] = useState(false);
   const [visiblePostId, setVisiblePostId] = useState<string | null>(null);
 
-  const viewabilityConfigCallbackPairs = React.useRef([
+  const [viewabilityConfigCallbackPairs] = useState(() => [
     {
       viewabilityConfig: FEED_VIEWABILITY_CONFIG,
-      onViewableItemsChanged: ({ viewableItems }: { viewableItems: { item: Post; key: string }[] }) => {
+      onViewableItemsChanged: ({
+        viewableItems,
+      }: {
+        viewableItems: { item: Post; key: string }[];
+      }) => {
         if (viewableItems && viewableItems.length > 0) {
           const active = viewableItems.find((v) => v.item) || viewableItems[0];
           if (active && active.item) {
-            setVisiblePostId((prev) => (prev === active.item.id ? prev : active.item.id));
+            setVisiblePostId((prev) =>
+              prev === active.item.id ? prev : active.item.id
+            );
           }
         } else {
           setVisiblePostId(null);
@@ -93,76 +112,121 @@ export default function HomeScreen() {
     }
   };
 
-  const filteredPosts = posts.filter((p) => {
-    if (!isValidSocialPost(p)) {
-      return false;
-    }
-    if (p.mediaUrl.startsWith('file:') || p.mediaUrl.startsWith('content:')) {
-      if (Platform.OS === 'web' || (user && p.userId !== user.id)) {
+  const filteredPosts = useMemo(() => {
+    const valid = posts.filter((p) => {
+      if (!isValidSocialPost(p)) return false;
+      if (p.mediaUrl.startsWith('file:') || p.mediaUrl.startsWith('content:')) {
+        if (Platform.OS === 'web' || (user && p.userId !== user.id)) {
+          return false;
+        }
+      }
+      if (activeFilter === 'close_circle' && !p.isCloseFriendsOnly) {
         return false;
       }
+      return true;
+    });
+
+    if (segment === 'for_you') {
+      const connectedPosts = valid.filter(
+        (p) =>
+          p.userId === user?.id ||
+          followingIds.includes(p.userId) ||
+          followingIds.includes(p.user?.id) ||
+          p.isLikedByMe
+      );
+      return connectedPosts.length > 0 ? connectedPosts : valid;
     }
-    if (activeFilter === 'close_circle') return p.isCloseFriendsOnly;
-    if (activeFilter === 'favorites') return p.isLikedByMe;
-    return true;
-  });
+
+    return valid;
+  }, [posts, user, activeFilter, segment, followingIds]);
+
+  const listData = filteredPosts;
 
   const renderHeader = () => (
     <View>
-      {/* Personalized Greeting with Emotional Connection Banner */}
-      <View style={styles.greetingSection}>
-        <View style={styles.greetingTextCol}>
-          <Text style={[styles.greetingSubtitle, { color: colors.textSecondary }]}>
-            {getGreeting()},
-          </Text>
-          <Text style={[styles.greetingTitle, { color: colors.text }]}>
-            {user?.displayName || 'Friend'}
-          </Text>
-        </View>
-
-        <View style={[styles.connectionStreakBadge, { backgroundColor: isDark ? 'rgba(245, 158, 11, 0.12)' : '#FEF3C7', borderColor: 'rgba(245, 158, 11, 0.3)' }]}>
-          <Flame size={14} color="#F59E0B" fill="#F59E0B" />
-          <Text style={[styles.streakBadgeText, { color: isDark ? '#FCD34D' : '#B45309' }]}>
-            Daily Bond
-          </Text>
+      {/* Top 2-Tab Segmented Pill Toggle: [Discover | For You] */}
+      <View style={styles.segmentWrap}>
+        <View
+          style={[
+            styles.segmentTrack,
+            { backgroundColor: colors.inputBackground, borderColor: colors.border },
+          ]}
+        >
+          {(
+            [
+              { key: 'discover', label: 'Discover' },
+              { key: 'for_you', label: 'For You' },
+            ] as { key: HomeSegment; label: string }[]
+          ).map((tab) => {
+            const active = segment === tab.key;
+            return (
+              <TouchableOpacity
+                key={tab.key}
+                onPress={() => setSegment(tab.key)}
+                style={[
+                  styles.segmentBtn,
+                  active && { backgroundColor: colors.primaryBtnBg },
+                ]}
+                activeOpacity={0.85}
+              >
+                <Text
+                  style={[
+                    styles.segmentBtnText,
+                    { color: active ? colors.primaryBtnText : colors.text },
+                  ]}
+                >
+                  {tab.label}
+                </Text>
+              </TouchableOpacity>
+            );
+          })}
         </View>
       </View>
 
-      {/* Stories Carousel */}
+      {/* Stories Carousel (+ Add Story + You + Friends) */}
       <StoryCarousel />
 
-      {/* Daily Connection Prompt */}
-      <DailyPromptCard />
-
-      {/* On This Day Nostalgic Memory: only displayed when the current user has authentic past memories */}
-      {onThisDayMemories && onThisDayMemories.length > 0 && user?.id && onThisDayMemories.some((m) => m.user?.id === user.id) && (
-        <OnThisDayCard memory={onThisDayMemories.find((m) => m.user?.id === user.id)!} />
-      )}
-
-      {/* Feed Filter Pills & Title */}
-      <View style={styles.feedHeaderRow}>
-        <View>
-          <Text style={[styles.feedTitle, { color: colors.text }]}>Memories & Moments</Text>
-          <Text style={[styles.feedCount, { color: colors.textMuted }]}>
-            {filteredPosts.length} shared moments
-          </Text>
+      {/* Sleek Greeting & Close Circle Filter Strip */}
+      <View style={styles.greetingSection}>
+        <View style={styles.greetingUserRow}>
+          <TouchableOpacity
+            activeOpacity={0.8}
+            onPress={() => router.push('/(tabs)/profile')}
+          >
+            <ProfileAvatar
+              uri={user?.avatarUrl}
+              name={user?.displayName || user?.username || 'Friend'}
+              size={34}
+              showRing
+            />
+          </TouchableOpacity>
+          <View style={styles.greetingTextCol}>
+            <Text style={[styles.greetingTitle, { color: colors.text }]} numberOfLines={1}>
+              {getGreeting()}, {user?.displayName || 'Friend'}
+            </Text>
+          </View>
         </View>
 
-        {/* Filter Pills */}
         <View style={styles.filterPillsRow}>
           <TouchableOpacity
             onPress={() => setActiveFilter('all')}
             style={[
               styles.filterPill,
               activeFilter === 'all'
-                ? { backgroundColor: colors.tint }
-                : { backgroundColor: colors.inputBackground, borderColor: colors.border },
+                ? { backgroundColor: colors.primaryBtnBg }
+                : {
+                    backgroundColor: colors.card,
+                    borderColor: colors.border,
+                    borderWidth: 1,
+                  },
             ]}
           >
             <Text
               style={[
                 styles.filterPillText,
-                { color: activeFilter === 'all' ? '#FFFFFF' : colors.textSecondary },
+                {
+                  color: activeFilter === 'all' ? colors.primaryBtnText : colors.textSecondary,
+                },
               ]}
             >
               All
@@ -174,15 +238,27 @@ export default function HomeScreen() {
             style={[
               styles.filterPill,
               activeFilter === 'close_circle'
-                ? { backgroundColor: '#10B981' }
-                : { backgroundColor: colors.inputBackground, borderColor: colors.border },
+                ? { backgroundColor: colors.primaryBtnBg }
+                : {
+                    backgroundColor: colors.card,
+                    borderColor: colors.border,
+                    borderWidth: 1,
+                  },
             ]}
           >
-            <Sparkles size={11} color={activeFilter === 'close_circle' ? '#FFFFFF' : '#10B981'} />
+            <Sparkles
+              size={11}
+              color={activeFilter === 'close_circle' ? colors.primaryBtnText : colors.textSecondary}
+            />
             <Text
               style={[
                 styles.filterPillText,
-                { color: activeFilter === 'close_circle' ? '#FFFFFF' : colors.textSecondary },
+                {
+                  color:
+                    activeFilter === 'close_circle'
+                      ? colors.primaryBtnText
+                      : colors.textSecondary,
+                },
               ]}
             >
               Close Circle
@@ -194,44 +270,63 @@ export default function HomeScreen() {
   );
 
   const renderItem = useCallback(
-    ({ item }: { item: Post }) => {
+    ({ item, index }: { item: Post; index: number }) => {
       const isItemVisible = isFocused && visiblePostId === item.id;
       return (
         <View style={styles.postWrapper}>
           <PostCard post={item} isVisible={isItemVisible} />
+          {index === 0 && (
+            <>
+              <EffortCard compact />
+              <DailyPromptCard />
+              {onThisDayMemories &&
+                onThisDayMemories.length > 0 &&
+                user?.id &&
+                onThisDayMemories.some((m) => m.user?.id === user.id) && (
+                  <OnThisDayCard
+                    memory={onThisDayMemories.find((m) => m.user?.id === user.id)!}
+                  />
+                )}
+            </>
+          )}
         </View>
       );
     },
-    [isFocused, visiblePostId]
+    [isFocused, visiblePostId, onThisDayMemories, user]
   );
 
   return (
     <SafeAreaView style={[styles.safeArea, { backgroundColor: colors.background }]}>
-      <AffordHeader />
+      <AppHeader />
 
       <FlatList
-        data={filteredPosts}
+        data={listData}
         keyExtractor={(item) => item.id}
         renderItem={renderItem}
-        viewabilityConfigCallbackPairs={viewabilityConfigCallbackPairs.current}
+        viewabilityConfigCallbackPairs={viewabilityConfigCallbackPairs}
         initialNumToRender={4}
         maxToRenderPerBatch={4}
         windowSize={5}
         removeClippedSubviews={Platform.OS !== 'web'}
         ListHeaderComponent={renderHeader}
         ListEmptyComponent={
-          <View style={styles.emptyFeedBox}>
-            <Sparkles size={36} color={colors.textMuted} />
-            <Text style={[styles.emptyFeedTitle, { color: colors.text }]}>
-              {activeFilter === 'close_circle'
-                ? 'No Close Circle moments yet'
-                : 'No memories to display'}
-            </Text>
-            <Text style={[styles.emptyFeedSubtitle, { color: colors.textSecondary }]}>
-              {activeFilter === 'close_circle'
-                ? 'Share a memory exclusive to your inner circle'
-                : 'Connect with more friends or share your first memory!'}
-            </Text>
+          <View>
+            <DailyPromptCard />
+            <EmptyState
+              icon={<Sparkles size={26} color={colors.textSecondary} />}
+              title={
+                activeFilter === 'close_circle'
+                  ? 'No Close Circle moments yet'
+                  : 'No memories yet'
+              }
+              subtitle={
+                activeFilter === 'close_circle'
+                  ? 'Share a moment visible exclusively to your inner circle.'
+                  : 'Be the first to share a photo or video moment with your friends.'
+              }
+              actionLabel="Share First Memory"
+              onAction={() => router.push('/(tabs)/create')}
+            />
           </View>
         }
         refreshControl={
@@ -239,13 +334,14 @@ export default function HomeScreen() {
             refreshing={refreshing}
             onRefresh={onRefresh}
             tintColor={colors.tint}
+            colors={[colors.tint]}
           />
         }
         contentContainerStyle={styles.listContent}
         showsVerticalScrollIndicator={false}
       />
 
-      {/* Welcome Onboarding Modal for First-Time Experience */}
+      {/* Welcome Onboarding Modal */}
       <WelcomeOnboardingModal
         visible={showWelcomeModal}
         onClose={() => setShowWelcomeModal(false)}
@@ -259,50 +355,135 @@ const styles = StyleSheet.create({
     flex: 1,
   },
   listContent: {
-    paddingBottom: 110,
+    paddingBottom: 96,
+  },
+  segmentWrap: {
+    paddingHorizontal: 16,
+    paddingTop: 12,
+    paddingBottom: 4,
+  },
+  segmentTrack: {
+    flexDirection: 'row',
+    borderRadius: 999,
+    borderWidth: 1,
+    padding: 4,
+  },
+  segmentBtn: {
+    flex: 1,
+    paddingVertical: 8,
+    borderRadius: 999,
+    alignItems: 'center',
+    justifyContent: 'center',
+  },
+  segmentBtnText: {
+    fontSize: 13,
+    fontWeight: '700',
+  },
+  effortSectionWrap: {
+    paddingHorizontal: 16,
+    paddingTop: 12,
   },
   greetingSection: {
     flexDirection: 'row',
     alignItems: 'center',
     justifyContent: 'space-between',
     paddingHorizontal: 16,
-    paddingTop: 14,
+    paddingTop: 6,
     paddingBottom: 4,
+    gap: 10,
+  },
+  greetingUserRow: {
+    flex: 1,
+    flexDirection: 'row',
+    alignItems: 'center',
+    gap: 8,
   },
   greetingTextCol: {
     flex: 1,
   },
-  greetingSubtitle: {
-    fontSize: 13,
-    fontWeight: '500',
-    letterSpacing: 0.3,
-  },
   greetingTitle: {
-    fontSize: 23,
-    fontWeight: '900',
-    letterSpacing: -0.3,
-    marginTop: 2,
+    fontSize: 15,
+    fontWeight: '800',
+    letterSpacing: -0.2,
   },
-  connectionStreakBadge: {
+  bizCard: {
+    marginVertical: 8,
+    borderRadius: 22,
+    borderWidth: 1,
+    padding: 14,
+    gap: 10,
+  },
+  bizHeaderRow: {
     flexDirection: 'row',
     alignItems: 'center',
-    gap: 4,
-    paddingHorizontal: 10,
-    paddingVertical: 6,
-    borderRadius: 20,
-    borderWidth: 1,
+    justifyContent: 'space-between',
   },
-  streakBadgeText: {
-    fontSize: 11.5,
+  bizBrandRow: {
+    flexDirection: 'row',
+    alignItems: 'center',
+    gap: 10,
+  },
+  bizLogoBox: {
+    width: 34,
+    height: 34,
+    borderRadius: 17,
+    alignItems: 'center',
+    justifyContent: 'center',
+  },
+  bizTitle: {
+    fontSize: 14,
     fontWeight: '800',
+  },
+  bizMeta: {
+    fontSize: 11,
+    fontWeight: '500',
+  },
+  bizPill: {
+    paddingHorizontal: 12,
+    paddingVertical: 5,
+    borderRadius: 999,
+  },
+  bizPillText: {
+    fontSize: 12,
+    fontWeight: '700',
+  },
+  bizDesc: {
+    fontSize: 13.5,
+    fontWeight: '500',
+  },
+  bizInnerBanner: {
+    borderRadius: 16,
+    padding: 16,
+    flexDirection: 'row',
+    alignItems: 'center',
+    justifyContent: 'space-between',
+  },
+  bizInnerLeft: {
+    flexDirection: 'row',
+    alignItems: 'center',
+    gap: 12,
+  },
+  bizCrownCircle: {
+    width: 38,
+    height: 38,
+    borderRadius: 19,
+    backgroundColor: 'rgba(255,255,255,0.14)',
+    alignItems: 'center',
+    justifyContent: 'center',
+  },
+  bizInnerTitle: {
+    color: '#FFFFFF',
+    fontSize: 15.5,
+    fontWeight: '800',
+    lineHeight: 19,
   },
   feedHeaderRow: {
     flexDirection: 'row',
     alignItems: 'center',
     justifyContent: 'space-between',
     paddingHorizontal: 16,
-    paddingTop: 18,
-    paddingBottom: 10,
+    paddingTop: 14,
+    paddingBottom: 6,
   },
   feedTitle: {
     fontSize: 17,
@@ -312,6 +493,7 @@ const styles = StyleSheet.create({
   feedCount: {
     fontSize: 12,
     marginTop: 1,
+    fontWeight: '500',
   },
   filterPillsRow: {
     flexDirection: 'row',
@@ -323,8 +505,7 @@ const styles = StyleSheet.create({
     gap: 4,
     paddingHorizontal: 12,
     paddingVertical: 6,
-    borderRadius: 16,
-    borderWidth: StyleSheet.hairlineWidth,
+    borderRadius: 999,
   },
   filterPillText: {
     fontSize: 11.5,
@@ -332,22 +513,5 @@ const styles = StyleSheet.create({
   },
   postWrapper: {
     paddingHorizontal: 16,
-  },
-  emptyFeedBox: {
-    alignItems: 'center',
-    justifyContent: 'center',
-    paddingVertical: 60,
-    paddingHorizontal: 32,
-    gap: 8,
-  },
-  emptyFeedTitle: {
-    fontSize: 16,
-    fontWeight: '700',
-    marginTop: 6,
-  },
-  emptyFeedSubtitle: {
-    fontSize: 13,
-    textAlign: 'center',
-    lineHeight: 18,
   },
 });

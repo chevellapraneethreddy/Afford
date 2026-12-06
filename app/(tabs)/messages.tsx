@@ -1,23 +1,31 @@
 import React, { useEffect, useState } from 'react';
 import {
   FlatList,
-  Image,
   Modal,
-  Platform,
   StyleSheet,
   Text,
   TextInput,
   TouchableOpacity,
   View,
 } from 'react-native';
-import { LinearGradient } from 'expo-linear-gradient';
 import { SafeAreaView } from 'react-native-safe-area-context';
 import { router } from 'expo-router';
-import { Flame, Heart, MessageSquare, MessageSquarePlus, Search, SquarePen, Users, X } from 'lucide-react-native';
-import { AffordHeader } from '@/components/AffordHeader';
+import {
+  Flame,
+  Heart,
+  MessageSquare,
+  MessageSquarePlus,
+  Search,
+  SquarePen,
+  Users,
+  X,
+} from 'lucide-react-native';
+import { AppHeader } from '@/components/AppHeader';
+import { EmptyState } from '@/components/EmptyState';
 import { MilestoneCelebrationModal } from '@/components/MilestoneCelebrationModal';
 import { MissYouGesture } from '@/components/MissYouGesture';
-import { BrandColors } from '@/constants/Colors';
+import { ProfileAvatar } from '@/components/ProfileAvatar';
+import { BrandColors, DesignTokens } from '@/constants/Colors';
 import { useAuth } from '@/context/AuthContext';
 import { useTheme } from '@/context/ThemeContext';
 import { Conversation, UserProfile } from '@/types';
@@ -39,6 +47,7 @@ export default function MessagesScreen() {
     refreshUsers,
     searchUsers,
   } = useAuth();
+
   const [searchQuery, setSearchQuery] = useState('');
   const [activeFilter, setActiveFilter] = useState<ChatFilter>('all');
   const [showNewMessageModal, setShowNewMessageModal] = useState(false);
@@ -49,12 +58,10 @@ export default function MessagesScreen() {
     refreshUsers();
   }, [refreshUsers]);
 
-  // Live user search in new message modal
   useEffect(() => {
     let isCurrent = true;
     const clean = newUserSearch.trim().replace(/^@/, '');
     if (!clean) {
-      setNewMsgDbResults([]);
       return;
     }
 
@@ -70,7 +77,6 @@ export default function MessagesScreen() {
     };
   }, [newUserSearch, searchUsers]);
 
-  // Filter joined users for the new message selector
   const availableUsers = (allUsers || []).filter((u) => u.id !== currentUser?.id);
   const filteredNewUsers = React.useMemo(() => {
     const q = newUserSearch.toLowerCase().trim().replace(/^@/, '');
@@ -91,7 +97,7 @@ export default function MessagesScreen() {
     return Array.from(map.values());
   }, [availableUsers, newMsgDbResults, newUserSearch, currentUser?.id]);
 
-  const handleStartConversationWithUser = (target: any) => {
+  const handleStartConversationWithUser = (target: UserProfile) => {
     setShowNewMessageModal(false);
     const convId = startConversation(target);
     router.push({
@@ -112,7 +118,6 @@ export default function MessagesScreen() {
       lastMsg.toLowerCase().includes(searchQuery.toLowerCase());
 
     if (!matchesSearch) return false;
-
     if (activeFilter === 'unread') return c.unreadCount > 0;
     if (activeFilter === 'streaks') return (c.streakDays || 0) > 0;
     return true;
@@ -128,7 +133,6 @@ export default function MessagesScreen() {
   const renderConversationItem = ({ item }: { item: Conversation }) => {
     const friend = item.otherUser;
     const name = friend?.displayName || item.name || 'Conversation';
-    const avatar = friend?.avatarUrl;
     const hasUnread = item.unreadCount > 0;
 
     return (
@@ -136,26 +140,29 @@ export default function MessagesScreen() {
         style={[
           styles.conversationRow,
           {
-            backgroundColor: hasUnread && isDark ? 'rgba(244,63,94,0.08)' : colors.card,
+            backgroundColor: hasUnread ? colors.lightMint : colors.card,
             borderColor: hasUnread ? colors.tint : colors.border,
           },
+          isDark ? DesignTokens.shadow.cardDark : DesignTokens.shadow.cardLight,
         ]}
       >
-        {/* Clickable Area to open chat */}
         <TouchableOpacity
-          activeOpacity={0.7}
+          activeOpacity={0.75}
           onPress={() => handleOpenChat(item)}
           style={styles.chatInfoArea}
           accessibilityRole="button"
-          accessibilityLabel={`Open chat with ${name}. ${hasUnread ? `${item.unreadCount} unread messages.` : ''}`}
+          accessibilityLabel={`Open chat with ${name}. ${
+            hasUnread ? `${item.unreadCount} unread messages.` : ''
+          }`}
         >
-          {/* Avatar with Online indicator - Tapping opens User Profile */}
           <TouchableOpacity
-            style={styles.avatarContainer}
             activeOpacity={0.8}
             onPress={() => {
               if (friend?.id) {
-                router.push({ pathname: '/user/[id]', params: { id: friend.id } } as any);
+                router.push({
+                  pathname: '/user/[id]',
+                  params: { id: friend.id },
+                } as any);
               } else {
                 handleOpenChat(item);
               }
@@ -163,24 +170,14 @@ export default function MessagesScreen() {
             accessibilityRole="button"
             accessibilityLabel={`View profile of ${name}`}
           >
-            {avatar ? (
-              <Image source={{ uri: avatar }} style={styles.avatar} />
-            ) : (
-              <View style={[styles.avatar, { backgroundColor: colors.inputBackground, alignItems: 'center', justifyContent: 'center' }]}>
-                <Text style={{ fontSize: 18, fontWeight: '700', color: colors.tint }}>
-                  {name.charAt(0).toUpperCase()}
-                </Text>
-              </View>
-            )}
-            {item.isOnline && (
-              <View
-                style={[styles.onlineBadge, { borderColor: colors.card }]}
-                accessibilityLabel="Active now"
-              />
-            )}
+            <ProfileAvatar
+              uri={friend?.avatarUrl}
+              name={name}
+              size={50}
+              isOnline={Boolean(item.isOnline)}
+            />
           </TouchableOpacity>
 
-          {/* Details */}
           <View style={styles.detailsCol}>
             <View style={styles.topRow}>
               <View style={styles.nameRow}>
@@ -188,8 +185,11 @@ export default function MessagesScreen() {
                   {name}
                 </Text>
                 {item.isMutualMissYou && (
-                  <View style={styles.mutualMiniTag} accessibilityLabel="Mutual Miss You friend">
-                    <Heart size={9} color="#FF4D8D" fill="#FF4D8D" />
+                  <View
+                    style={[styles.mutualMiniTag, { backgroundColor: colors.mint }]}
+                    accessibilityLabel="Mutual Miss You friend"
+                  >
+                    <Heart size={9} color={colors.tint} fill={colors.tint} />
                   </View>
                 )}
               </View>
@@ -212,49 +212,45 @@ export default function MessagesScreen() {
                 {item.lastMessage}
               </Text>
 
-              {/* Unread count, Milestone & Streak pill */}
               <View style={styles.badgesGroup}>
-                {/* Friendship Milestone badge */}
                 {item.milestone && (
                   <TouchableOpacity
-                    onPress={() => friend && triggerMilestoneCelebration(item.milestone!, friend)}
+                    onPress={() =>
+                      friend && triggerMilestoneCelebration(item.milestone!, friend)
+                    }
                     style={[
                       styles.milestoneMiniPill,
                       {
-                        backgroundColor: isDark ? 'rgba(245, 158, 11, 0.2)' : '#FEF3C7',
-                        borderColor: isDark ? 'rgba(245, 158, 11, 0.4)' : '#FDE68A',
+                        backgroundColor: colors.mint,
+                        borderColor: colors.border,
                       },
                     ]}
-                    accessibilityRole="button"
-                    accessibilityLabel={`${item.milestone.days} Day Milestone: ${item.milestone.title}`}
                   >
                     <Text style={styles.milestoneMiniEmoji}>{item.milestone.badge}</Text>
                   </TouchableOpacity>
                 )}
 
                 {item.streakDays && item.streakDays > 0 ? (
-                  <View style={[styles.streakPill, { backgroundColor: isDark ? 'rgba(245,158,11,0.15)' : '#FEF3C7' }]}>
-                    <Flame size={12} color="#F59E0B" fill="#F59E0B" />
-                    <Text style={[styles.streakDaysText, { color: isDark ? '#FCD34D' : '#B45309' }]}>
+                  <View style={[styles.streakPill, { backgroundColor: colors.lightMint }]}>
+                    <Flame size={11} color="#F59E0B" fill="#F59E0B" />
+                    <Text style={[styles.streakDaysText, { color: colors.tint }]}>
                       {item.streakDays}d
                     </Text>
                   </View>
                 ) : null}
 
                 {hasUnread && (
-                  <LinearGradient
-                    colors={BrandColors.coralGradient}
-                    style={styles.unreadBadge}
-                  >
-                    <Text style={styles.unreadCountText}>{item.unreadCount}</Text>
-                  </LinearGradient>
+                  <View style={[styles.unreadBadge, { backgroundColor: colors.primaryBtnBg }]}>
+                    <Text style={[styles.unreadCountText, { color: colors.primaryBtnText }]}>
+                      {item.unreadCount}
+                    </Text>
+                  </View>
                 )}
               </View>
             </View>
           </View>
         </TouchableOpacity>
 
-        {/* SIGNATURE FEATURE: DIRECT-TAP MISS YOU COUNTER */}
         {friend && (
           <View style={[styles.missYouArea, { borderLeftColor: colors.border }]}>
             <MissYouGesture
@@ -274,13 +270,18 @@ export default function MessagesScreen() {
 
   return (
     <SafeAreaView style={[styles.safeArea, { backgroundColor: colors.background }]}>
-      <AffordHeader />
+      <AppHeader />
 
       <View style={styles.container}>
-        {/* Search Row with New Message Button */}
+        {/* Search Row + New Chat Button */}
         <View style={styles.searchRow}>
-          <View style={[styles.searchBar, { backgroundColor: colors.inputBackground, borderColor: colors.border }]}>
-            <Search size={18} color={colors.textSecondary} />
+          <View
+            style={[
+              styles.searchBar,
+              { backgroundColor: colors.card, borderColor: colors.border },
+            ]}
+          >
+            <Search size={18} color={colors.tint} />
             <TextInput
               placeholder="Search conversations, friends..."
               placeholderTextColor={colors.textMuted}
@@ -300,31 +301,43 @@ export default function MessagesScreen() {
               refreshUsers();
               setShowNewMessageModal(true);
             }}
-            style={[styles.newMsgBtn, { backgroundColor: colors.tint }]}
+            style={[styles.newMsgBtn, { backgroundColor: colors.primaryBtnBg }]}
             accessibilityRole="button"
             accessibilityLabel="Start a new message"
           >
-            <SquarePen size={18} color="#FFFFFF" />
+            <SquarePen size={18} color={colors.primaryBtnText} />
           </TouchableOpacity>
         </View>
 
-        {/* Miss You Interactive Banner with Daily Count & History Shortcut */}
+        {/* Miss You Signals Mint Banner */}
         <TouchableOpacity
           onPress={() => router.push('/miss-you-history')}
           style={[
             styles.gestureHintBanner,
-            { backgroundColor: isDark ? 'rgba(244,63,94,0.14)' : 'rgba(244,63,94,0.08)' },
+            { backgroundColor: colors.mint, borderColor: colors.border },
           ]}
           accessibilityRole="button"
           accessibilityLabel={`Tap heart to send Miss You. ${todayMissYouSentCount} sent today. Tap to view Miss You History.`}
         >
           <View style={styles.hintLeftRow}>
-            <Heart size={14} color="#F43F5E" fill="#F43F5E" />
-            <Text style={[styles.gestureHintText, { color: colors.tint }]}>
-              Tap heart to send Miss You • {todayMissYouSentCount} sent today
+            <Heart size={14} color={colors.tint} fill={colors.tint} />
+            <Text
+              style={[
+                styles.gestureHintText,
+                { color: isDark ? BrandColors.darkMintAccent : BrandColors.deepTeal },
+              ]}
+            >
+              Tap heart to send Miss You · {todayMissYouSentCount} sent today
             </Text>
           </View>
-          <Text style={[styles.hintHistoryLink, { color: colors.tint }]}>History →</Text>
+          <Text
+            style={[
+              styles.hintHistoryLink,
+              { color: isDark ? BrandColors.darkMintAccent : BrandColors.deepTeal },
+            ]}
+          >
+            History →
+          </Text>
         </TouchableOpacity>
 
         {/* Filter Pills */}
@@ -334,14 +347,14 @@ export default function MessagesScreen() {
             style={[
               styles.filterTab,
               activeFilter === 'all'
-                ? { backgroundColor: colors.tint }
-                : { backgroundColor: colors.inputBackground, borderColor: colors.border },
+                ? { backgroundColor: colors.primaryBtnBg }
+                : { backgroundColor: colors.card, borderColor: colors.border, borderWidth: 1 },
             ]}
           >
             <Text
               style={[
                 styles.filterTabText,
-                { color: activeFilter === 'all' ? '#FFFFFF' : colors.textSecondary },
+                { color: activeFilter === 'all' ? colors.primaryBtnText : colors.textSecondary },
               ]}
             >
               All ({conversations.length})
@@ -353,14 +366,14 @@ export default function MessagesScreen() {
             style={[
               styles.filterTab,
               activeFilter === 'unread'
-                ? { backgroundColor: colors.tint }
-                : { backgroundColor: colors.inputBackground, borderColor: colors.border },
+                ? { backgroundColor: colors.primaryBtnBg }
+                : { backgroundColor: colors.card, borderColor: colors.border, borderWidth: 1 },
             ]}
           >
             <Text
               style={[
                 styles.filterTabText,
-                { color: activeFilter === 'unread' ? '#FFFFFF' : colors.textSecondary },
+                { color: activeFilter === 'unread' ? colors.primaryBtnText : colors.textSecondary },
               ]}
             >
               Unread
@@ -372,15 +385,19 @@ export default function MessagesScreen() {
             style={[
               styles.filterTab,
               activeFilter === 'streaks'
-                ? { backgroundColor: '#F59E0B' }
-                : { backgroundColor: colors.inputBackground, borderColor: colors.border },
+                ? { backgroundColor: colors.primaryBtnBg }
+                : { backgroundColor: colors.card, borderColor: colors.border, borderWidth: 1 },
             ]}
           >
-            <Flame size={12} color={activeFilter === 'streaks' ? '#FFFFFF' : '#F59E0B'} fill={activeFilter === 'streaks' ? '#FFFFFF' : '#F59E0B'} />
+            <Flame
+              size={12}
+              color={activeFilter === 'streaks' ? colors.primaryBtnText : '#F59E0B'}
+              fill={activeFilter === 'streaks' ? colors.primaryBtnText : '#F59E0B'}
+            />
             <Text
               style={[
                 styles.filterTabText,
-                { color: activeFilter === 'streaks' ? '#FFFFFF' : colors.textSecondary },
+                { color: activeFilter === 'streaks' ? colors.primaryBtnText : colors.textSecondary },
               ]}
             >
               Streaks
@@ -396,19 +413,28 @@ export default function MessagesScreen() {
           contentContainerStyle={styles.listContent}
           showsVerticalScrollIndicator={false}
           ListEmptyComponent={
-            <View style={styles.emptyContainer}>
-              <MessageSquarePlus size={32} color={colors.textMuted} />
-              <Text style={[styles.emptyTitle, { color: colors.text }]}>No conversations found</Text>
-              <Text style={[styles.emptyText, { color: colors.textSecondary }]}>
-                {searchQuery
-                  ? 'Try searching with a different name or message'
-                  : 'Tap the edit icon above or select someone in Discover to start chatting!'}
-              </Text>
-            </View>
+            <EmptyState
+              icon={<MessageSquarePlus size={26} color={colors.tint} />}
+              title="No conversations yet"
+              subtitle={
+                searchQuery
+                  ? 'Try searching with a different name or message.'
+                  : 'Tap the compose button above or discover someone to start chatting.'
+              }
+              actionLabel={searchQuery ? undefined : 'New Message'}
+              onAction={
+                searchQuery
+                  ? undefined
+                  : () => {
+                      refreshUsers();
+                      setShowNewMessageModal(true);
+                    }
+              }
+            />
           }
         />
 
-        {/* New Message / Select User Modal */}
+        {/* New Message Modal */}
         <Modal
           visible={showNewMessageModal}
           transparent
@@ -416,23 +442,34 @@ export default function MessagesScreen() {
           onRequestClose={() => setShowNewMessageModal(false)}
         >
           <View style={styles.newMsgModalOverlay}>
-            <View style={[styles.newMsgModalSheet, { backgroundColor: colors.card, borderColor: colors.border }]}>
-              {/* Header */}
+            <View
+              style={[
+                styles.newMsgModalSheet,
+                { backgroundColor: colors.card, borderColor: colors.border },
+              ]}
+            >
+              <View style={styles.sheetHandle} />
               <View style={styles.newMsgModalHeader}>
-                <Text style={[styles.newMsgModalTitle, { color: colors.text }]}>New Message</Text>
+                <Text style={[styles.newMsgModalTitle, { color: colors.text }]}>
+                  New Message
+                </Text>
                 <TouchableOpacity
                   onPress={() => setShowNewMessageModal(false)}
-                  style={styles.closeBtn}
+                  style={[styles.closeBtn, { backgroundColor: colors.inputBackground }]}
                 >
-                  <X size={20} color={colors.textSecondary} />
+                  <X size={18} color={colors.textSecondary} />
                 </TouchableOpacity>
               </View>
 
-              {/* User search bar */}
-              <View style={[styles.newMsgSearchBar, { backgroundColor: colors.inputBackground, borderColor: colors.border }]}>
-                <Search size={16} color={colors.textSecondary} />
+              <View
+                style={[
+                  styles.newMsgSearchBar,
+                  { backgroundColor: colors.inputBackground, borderColor: colors.border },
+                ]}
+              >
+                <Search size={16} color={colors.tint} />
                 <TextInput
-                  placeholder="Search joined people by name or username..."
+                  placeholder="Search people by name or @username..."
                   placeholderTextColor={colors.textMuted}
                   value={newUserSearch}
                   onChangeText={setNewUserSearch}
@@ -446,34 +483,28 @@ export default function MessagesScreen() {
                 )}
               </View>
 
-              {/* User List */}
               <FlatList
                 data={filteredNewUsers}
                 keyExtractor={(item) => item.id}
                 contentContainerStyle={styles.newMsgListContent}
                 ListEmptyComponent={
-                  <View style={styles.newMsgEmptyWrap}>
-                    <Users size={28} color={colors.textMuted} />
-                    <Text style={[styles.newMsgEmptyText, { color: colors.textSecondary }]}>
-                      No members matched your search
-                    </Text>
-                  </View>
+                  <EmptyState
+                    icon={<Users size={24} color={colors.tint} />}
+                    title="No members matched"
+                    subtitle="Check the spelling or invite friends to join AFFORD."
+                  />
                 }
                 renderItem={({ item }) => (
                   <TouchableOpacity
                     style={[styles.userRow, { borderBottomColor: colors.border }]}
-                    activeOpacity={0.7}
+                    activeOpacity={0.75}
                     onPress={() => handleStartConversationWithUser(item)}
                   >
-                    {item.avatarUrl ? (
-                      <Image source={{ uri: item.avatarUrl }} style={styles.userAvatar} />
-                    ) : (
-                      <View style={[styles.userAvatar, { backgroundColor: colors.inputBackground, alignItems: 'center', justifyContent: 'center' }]}>
-                        <Text style={{ fontSize: 16, fontWeight: '700', color: colors.tint }}>
-                          {(item.displayName || 'A').charAt(0).toUpperCase()}
-                        </Text>
-                      </View>
-                    )}
+                    <ProfileAvatar
+                      uri={item.avatarUrl}
+                      name={item.displayName || item.username}
+                      size={44}
+                    />
                     <View style={styles.userInfoCol}>
                       <Text style={[styles.userDisplayName, { color: colors.text }]}>
                         {item.displayName}
@@ -497,7 +528,6 @@ export default function MessagesScreen() {
           </View>
         </Modal>
 
-        {/* Friendship Milestone Celebration Modal */}
         <MilestoneCelebrationModal
           visible={Boolean(milestoneCelebration)}
           milestone={milestoneCelebration?.milestone || null}
@@ -524,108 +554,10 @@ const styles = StyleSheet.create({
     marginBottom: 8,
     gap: 8,
   },
-  newMsgBtn: {
-    width: 44,
-    height: 44,
-    borderRadius: 18,
-    alignItems: 'center',
-    justifyContent: 'center',
-  },
-  newMsgModalOverlay: {
-    flex: 1,
-    backgroundColor: 'rgba(0,0,0,0.6)',
-    justifyContent: 'flex-end',
-  },
-  newMsgModalSheet: {
-    height: '75%',
-    width: '100%',
-    maxWidth: 600,
-    alignSelf: 'center',
-    borderTopLeftRadius: 28,
-    borderTopRightRadius: 28,
-    borderTopWidth: 1,
-    padding: 20,
-  },
-  newMsgModalHeader: {
-    flexDirection: 'row',
-    alignItems: 'center',
-    justifyContent: 'space-between',
-    paddingBottom: 14,
-  },
-  newMsgModalTitle: {
-    fontSize: 18,
-    fontWeight: '800',
-  },
-  closeBtn: {
-    width: 32,
-    height: 32,
-    alignItems: 'center',
-    justifyContent: 'center',
-  },
-  newMsgSearchBar: {
-    flexDirection: 'row',
-    alignItems: 'center',
-    paddingHorizontal: 12,
-    paddingVertical: 9,
-    borderRadius: 16,
-    borderWidth: 1,
-    gap: 8,
-    marginBottom: 12,
-  },
-  newMsgListContent: {
-    paddingBottom: 24,
-  },
-  newMsgEmptyWrap: {
-    alignItems: 'center',
-    justifyContent: 'center',
-    paddingVertical: 40,
-    gap: 8,
-  },
-  newMsgEmptyText: {
-    fontSize: 13,
-  },
-  userRow: {
-    flexDirection: 'row',
-    alignItems: 'center',
-    paddingVertical: 12,
-    borderBottomWidth: StyleSheet.hairlineWidth,
-    gap: 12,
-  },
-  userAvatar: {
-    width: 46,
-    height: 46,
-    borderRadius: 23,
-  },
-  userInfoCol: {
-    flex: 1,
-  },
-  userDisplayName: {
-    fontSize: 15,
-    fontWeight: '700',
-  },
-  userHandle: {
-    fontSize: 12,
-    marginTop: 1,
-  },
-  chatActionBtn: {
-    flexDirection: 'row',
-    alignItems: 'center',
-    gap: 5,
-    paddingHorizontal: 12,
-    paddingVertical: 7,
-    borderRadius: 14,
-  },
-  chatActionText: {
-    color: '#FFFFFF',
-    fontSize: 12,
-    fontWeight: '800',
-  },
   searchBar: {
+    flex: 1,
     flexDirection: 'row',
     alignItems: 'center',
-    marginHorizontal: 16,
-    marginTop: 12,
-    marginBottom: 8,
     paddingHorizontal: 14,
     paddingVertical: 10,
     borderRadius: 18,
@@ -636,6 +568,13 @@ const styles = StyleSheet.create({
     flex: 1,
     fontSize: 14,
   },
+  newMsgBtn: {
+    width: 44,
+    height: 44,
+    borderRadius: 16,
+    alignItems: 'center',
+    justifyContent: 'center',
+  },
   gestureHintBanner: {
     flexDirection: 'row',
     alignItems: 'center',
@@ -645,6 +584,7 @@ const styles = StyleSheet.create({
     paddingVertical: 9,
     paddingHorizontal: 14,
     borderRadius: 16,
+    borderWidth: 1,
   },
   hintLeftRow: {
     flexDirection: 'row',
@@ -653,39 +593,13 @@ const styles = StyleSheet.create({
     flex: 1,
   },
   gestureHintText: {
-    fontSize: 11.5,
+    fontSize: 12,
     fontWeight: '700',
   },
   hintHistoryLink: {
-    fontSize: 11.5,
+    fontSize: 12,
     fontWeight: '800',
     paddingLeft: 8,
-  },
-  nameRow: {
-    flexDirection: 'row',
-    alignItems: 'center',
-    gap: 6,
-    flex: 1,
-    marginRight: 8,
-  },
-  mutualMiniTag: {
-    width: 16,
-    height: 16,
-    borderRadius: 8,
-    backgroundColor: 'rgba(255, 77, 141, 0.18)',
-    alignItems: 'center',
-    justifyContent: 'center',
-  },
-  milestoneMiniPill: {
-    paddingHorizontal: 5,
-    paddingVertical: 2,
-    borderRadius: 10,
-    borderWidth: 1,
-    alignItems: 'center',
-    justifyContent: 'center',
-  },
-  milestoneMiniEmoji: {
-    fontSize: 11,
   },
   filterTabsRow: {
     flexDirection: 'row',
@@ -697,10 +611,9 @@ const styles = StyleSheet.create({
     flexDirection: 'row',
     alignItems: 'center',
     gap: 4,
-    paddingHorizontal: 12,
+    paddingHorizontal: 13,
     paddingVertical: 6,
-    borderRadius: 16,
-    borderWidth: StyleSheet.hairlineWidth,
+    borderRadius: 999,
   },
   filterTabText: {
     fontSize: 12,
@@ -708,7 +621,7 @@ const styles = StyleSheet.create({
   },
   listContent: {
     paddingHorizontal: 16,
-    paddingBottom: 28,
+    paddingBottom: 96,
     gap: 10,
   },
   conversationRow: {
@@ -716,19 +629,8 @@ const styles = StyleSheet.create({
     alignItems: 'center',
     paddingVertical: 12,
     paddingHorizontal: 14,
-    borderRadius: 18,
+    borderRadius: 20,
     borderWidth: 1,
-    ...Platform.select({
-      ios: {
-        shadowColor: '#000',
-        shadowOffset: { width: 0, height: 1 },
-        shadowOpacity: 0.05,
-        shadowRadius: 3,
-      },
-      android: {
-        elevation: 1,
-      },
-    }),
   },
   chatInfoArea: {
     flex: 1,
@@ -736,26 +638,6 @@ const styles = StyleSheet.create({
     alignItems: 'center',
     gap: 12,
     marginRight: 10,
-  },
-  avatarContainer: {
-    position: 'relative',
-    width: 52,
-    height: 52,
-  },
-  avatar: {
-    width: 52,
-    height: 52,
-    borderRadius: 26,
-  },
-  onlineBadge: {
-    position: 'absolute',
-    bottom: 0,
-    right: 0,
-    width: 14,
-    height: 14,
-    borderRadius: 7,
-    backgroundColor: '#10B981',
-    borderWidth: 2,
   },
   detailsCol: {
     flex: 1,
@@ -765,13 +647,26 @@ const styles = StyleSheet.create({
     flexDirection: 'row',
     alignItems: 'center',
     justifyContent: 'space-between',
-    marginBottom: 4,
+    marginBottom: 3,
   },
-  nameText: {
-    fontSize: 15.5,
-    fontWeight: '800',
+  nameRow: {
+    flexDirection: 'row',
+    alignItems: 'center',
+    gap: 6,
     flex: 1,
     marginRight: 8,
+  },
+  nameText: {
+    fontSize: 15,
+    fontWeight: '800',
+    flexShrink: 1,
+  },
+  mutualMiniTag: {
+    width: 17,
+    height: 17,
+    borderRadius: 8.5,
+    alignItems: 'center',
+    justifyContent: 'center',
   },
   timeText: {
     fontSize: 11,
@@ -792,22 +687,31 @@ const styles = StyleSheet.create({
     alignItems: 'center',
     gap: 6,
   },
+  milestoneMiniPill: {
+    paddingHorizontal: 6,
+    paddingVertical: 2,
+    borderRadius: 10,
+    borderWidth: 1,
+  },
+  milestoneMiniEmoji: {
+    fontSize: 11,
+  },
   streakPill: {
     flexDirection: 'row',
     alignItems: 'center',
     gap: 3,
     paddingHorizontal: 7,
     paddingVertical: 2,
-    borderRadius: 12,
+    borderRadius: 999,
   },
   streakDaysText: {
-    fontSize: 10,
+    fontSize: 10.5,
     fontWeight: '800',
   },
   unreadBadge: {
-    minWidth: 18,
-    height: 18,
-    borderRadius: 9,
+    minWidth: 19,
+    height: 19,
+    borderRadius: 9.5,
     alignItems: 'center',
     justifyContent: 'center',
     paddingHorizontal: 5,
@@ -824,18 +728,88 @@ const styles = StyleSheet.create({
     paddingLeft: 8,
     borderLeftWidth: StyleSheet.hairlineWidth,
   },
-  emptyContainer: {
-    paddingVertical: 60,
+  newMsgModalOverlay: {
+    flex: 1,
+    backgroundColor: 'rgba(16, 26, 27, 0.65)',
+    justifyContent: 'flex-end',
+  },
+  newMsgModalSheet: {
+    height: '75%',
+    width: '100%',
+    maxWidth: 600,
+    alignSelf: 'center',
+    borderTopLeftRadius: 28,
+    borderTopRightRadius: 28,
+    borderTopWidth: 1,
+    padding: 20,
+  },
+  sheetHandle: {
+    width: 40,
+    height: 4,
+    borderRadius: 2,
+    backgroundColor: 'rgba(113, 133, 130, 0.35)',
+    alignSelf: 'center',
+    marginBottom: 14,
+  },
+  newMsgModalHeader: {
+    flexDirection: 'row',
     alignItems: 'center',
+    justifyContent: 'space-between',
+    paddingBottom: 14,
+  },
+  newMsgModalTitle: {
+    fontSize: 18,
+    fontWeight: '800',
+  },
+  closeBtn: {
+    width: 34,
+    height: 34,
+    borderRadius: 17,
+    alignItems: 'center',
+    justifyContent: 'center',
+  },
+  newMsgSearchBar: {
+    flexDirection: 'row',
+    alignItems: 'center',
+    paddingHorizontal: 12,
+    paddingVertical: 9,
+    borderRadius: 16,
+    borderWidth: 1,
     gap: 8,
+    marginBottom: 12,
   },
-  emptyTitle: {
-    fontSize: 16,
+  newMsgListContent: {
+    paddingBottom: 24,
+  },
+  userRow: {
+    flexDirection: 'row',
+    alignItems: 'center',
+    paddingVertical: 12,
+    borderBottomWidth: StyleSheet.hairlineWidth,
+    gap: 12,
+  },
+  userInfoCol: {
+    flex: 1,
+  },
+  userDisplayName: {
+    fontSize: 15,
     fontWeight: '700',
-    marginTop: 6,
   },
-  emptyText: {
-    fontSize: 13,
-    textAlign: 'center',
+  userHandle: {
+    fontSize: 12,
+    marginTop: 1,
+  },
+  chatActionBtn: {
+    flexDirection: 'row',
+    alignItems: 'center',
+    gap: 5,
+    paddingHorizontal: 13,
+    paddingVertical: 8,
+    borderRadius: 999,
+  },
+  chatActionText: {
+    color: '#FFFFFF',
+    fontSize: 12,
+    fontWeight: '800',
   },
 });

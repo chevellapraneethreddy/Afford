@@ -6,18 +6,21 @@ import {
   ScrollView,
   StyleSheet,
   Text,
-  TextInput,
   TouchableOpacity,
   View,
 } from 'react-native';
+import { LinearGradient } from 'expo-linear-gradient';
 import { SafeAreaView } from 'react-native-safe-area-context';
 import { router } from 'expo-router';
 import { ArrowLeft, AtSign, Heart, Lock, Mail, User } from 'lucide-react-native';
+import { InputField } from '@/components/InputField';
+import { TealButton } from '@/components/TealButton';
+import { BrandColors, DesignTokens } from '@/constants/Colors';
 import { useAuth } from '@/context/AuthContext';
 import { useTheme } from '@/context/ThemeContext';
 
 export default function RegisterScreen() {
-  const { colors } = useTheme();
+  const { colors, isDark } = useTheme();
   const { signUp } = useAuth();
 
   const [displayName, setDisplayName] = useState('');
@@ -27,18 +30,34 @@ export default function RegisterScreen() {
   const [isLoading, setIsLoading] = useState(false);
 
   const handleRegister = async () => {
-    if (!displayName.trim() || !username.trim() || !email.trim() || !password.trim()) {
-      Alert.alert('Incomplete Fields', 'Please complete all fields to create your account.');
+    if (
+      !displayName.trim() ||
+      !username.trim() ||
+      !email.trim() ||
+      !password.trim()
+    ) {
+      Alert.alert(
+        'Incomplete Fields',
+        'Please complete all fields to create your account.'
+      );
       return;
     }
 
     if (password.length < 6) {
-      Alert.alert('Password Too Short', 'Password must be at least 6 characters.');
+      Alert.alert(
+        'Password Too Short',
+        'Password must be at least 6 characters.'
+      );
       return;
     }
 
     setIsLoading(true);
-    const res = await signUp(email.trim(), password.trim(), username.trim(), displayName.trim());
+    const res = await signUp(
+      email.trim(),
+      password.trim(),
+      username.trim(),
+      displayName.trim()
+    );
     setIsLoading(false);
 
     if (res.success) {
@@ -56,89 +75,80 @@ export default function RegisterScreen() {
         behavior={Platform.OS === 'ios' ? 'padding' : undefined}
         style={{ flex: 1 }}
       >
-        <ScrollView contentContainerStyle={styles.content} showsVerticalScrollIndicator={false}>
-          {/* Header */}
-          <TouchableOpacity onPress={() => router.back()} style={styles.backBtn}>
-            <ArrowLeft size={22} color={colors.text} />
+        <ScrollView
+          contentContainerStyle={styles.content}
+          showsVerticalScrollIndicator={false}
+          keyboardShouldPersistTaps="handled"
+        >
+          <TouchableOpacity
+            onPress={() => router.back()}
+            style={[styles.backBtn, { backgroundColor: colors.card, borderColor: colors.border }]}
+          >
+            <ArrowLeft size={20} color={colors.text} />
           </TouchableOpacity>
 
           <View style={styles.titleSection}>
-            <View style={styles.iconCircle}>
-              <Heart size={28} color="#F43F5E" fill="#F43F5E" />
-            </View>
-            <Text style={[styles.title, { color: colors.text }]}>Join AFFORD</Text>
+            <LinearGradient
+              colors={isDark ? BrandColors.darkTealGradient : BrandColors.tealGradient}
+              style={styles.iconCircle}
+            >
+              <Heart size={26} color="#FFFFFF" fill="#FFFFFF" />
+            </LinearGradient>
+            <Text style={[styles.title, { color: colors.text }]}>Join Afford</Text>
             <Text style={[styles.subtitle, { color: colors.textSecondary }]}>
-              Create your profile to connect through memories and meaningful gestures.
+              Create your profile to connect through memories and meaningful Effort.
             </Text>
           </View>
 
-          {/* Form */}
-          <View style={styles.formContainer}>
-            {/* Display Name */}
-            <View style={[styles.inputWrapper, { backgroundColor: colors.inputBackground, borderColor: colors.border }]}>
-              <User size={18} color={colors.textSecondary} />
-              <TextInput
-                placeholder="Full Name / Display Name"
-                placeholderTextColor={colors.textMuted}
-                value={displayName}
-                onChangeText={setDisplayName}
-                style={[styles.input, { color: colors.text }]}
-              />
-            </View>
+          <View
+            style={[
+              styles.formCard,
+              { backgroundColor: colors.card, borderColor: colors.border },
+              isDark ? DesignTokens.shadow.cardDark : DesignTokens.shadow.cardLight,
+            ]}
+          >
+            <InputField
+              icon={<User size={18} color={colors.tint} />}
+              placeholder="Full Name / Display Name"
+              value={displayName}
+              onChangeText={setDisplayName}
+            />
 
-            {/* Username */}
-            <View style={[styles.inputWrapper, { backgroundColor: colors.inputBackground, borderColor: colors.border }]}>
-              <AtSign size={18} color={colors.textSecondary} />
-              <TextInput
-                placeholder="Username (e.g. alex_rivera)"
-                placeholderTextColor={colors.textMuted}
-                value={username}
-                onChangeText={setUsername}
-                autoCapitalize="none"
-                style={[styles.input, { color: colors.text }]}
-              />
-            </View>
+            <InputField
+              icon={<AtSign size={18} color={colors.tint} />}
+              placeholder="Username (e.g. alex_smith)"
+              value={username}
+              onChangeText={setUsername}
+              autoCapitalize="none"
+            />
 
-            {/* Email */}
-            <View style={[styles.inputWrapper, { backgroundColor: colors.inputBackground, borderColor: colors.border }]}>
-              <Mail size={18} color={colors.textSecondary} />
-              <TextInput
-                placeholder="Email address"
-                placeholderTextColor={colors.textMuted}
-                value={email}
-                onChangeText={setEmail}
-                keyboardType="email-address"
-                autoCapitalize="none"
-                style={[styles.input, { color: colors.text }]}
-              />
-            </View>
+            <InputField
+              icon={<Mail size={18} color={colors.tint} />}
+              placeholder="Email address"
+              value={email}
+              onChangeText={setEmail}
+              keyboardType="email-address"
+              autoCapitalize="none"
+            />
 
-            {/* Password */}
-            <View style={[styles.inputWrapper, { backgroundColor: colors.inputBackground, borderColor: colors.border }]}>
-              <Lock size={18} color={colors.textSecondary} />
-              <TextInput
-                placeholder="Password (minimum 6 characters)"
-                placeholderTextColor={colors.textMuted}
-                value={password}
-                onChangeText={setPassword}
-                secureTextEntry
-                style={[styles.input, { color: colors.text }]}
-              />
-            </View>
+            <InputField
+              icon={<Lock size={18} color={colors.tint} />}
+              placeholder="Password (minimum 6 characters)"
+              value={password}
+              onChangeText={setPassword}
+              secureTextEntry
+            />
 
-            {/* Submit Button */}
-            <TouchableOpacity
+            <TealButton
+              title={isLoading ? 'Creating Account...' : 'Create Account'}
               onPress={handleRegister}
-              disabled={isLoading}
-              style={[styles.primaryBtn, { backgroundColor: colors.tint, opacity: isLoading ? 0.7 : 1 }]}
-            >
-              <Text style={styles.primaryBtnText}>
-                {isLoading ? 'Creating Account...' : 'Create Account'}
-              </Text>
-            </TouchableOpacity>
+              loading={isLoading}
+              fullWidth
+              size="lg"
+              style={{ marginTop: 4 }}
+            />
           </View>
 
-          {/* Sign In Link */}
           <View style={styles.bottomLinkRow}>
             <Text style={[styles.bottomLinkText, { color: colors.textSecondary }]}>
               Already have an account?{' '}
@@ -158,13 +168,17 @@ const styles = StyleSheet.create({
     flex: 1,
   },
   content: {
-    padding: 24,
+    padding: 20,
     paddingTop: 16,
-    gap: 24,
+    gap: 20,
   },
   backBtn: {
-    alignSelf: 'flex-start',
-    padding: 4,
+    width: 38,
+    height: 38,
+    borderRadius: 14,
+    borderWidth: 1,
+    alignItems: 'center',
+    justifyContent: 'center',
   },
   titleSection: {
     alignItems: 'center',
@@ -173,66 +187,38 @@ const styles = StyleSheet.create({
   iconCircle: {
     width: 60,
     height: 60,
-    borderRadius: 30,
-    backgroundColor: 'rgba(244,63,94,0.15)',
+    borderRadius: 20,
     alignItems: 'center',
     justifyContent: 'center',
     marginBottom: 4,
   },
   title: {
     fontSize: 26,
-    fontWeight: '800',
+    fontWeight: '900',
   },
   subtitle: {
-    fontSize: 13,
+    fontSize: 13.5,
     textAlign: 'center',
-    lineHeight: 18,
+    lineHeight: 19,
     paddingHorizontal: 16,
   },
-  formContainer: {
-    gap: 14,
-  },
-  inputWrapper: {
-    flexDirection: 'row',
-    alignItems: 'center',
-    paddingHorizontal: 16,
-    paddingVertical: 12,
-    borderRadius: 16,
+  formCard: {
+    borderRadius: 24,
     borderWidth: 1,
-    gap: 12,
-  },
-  input: {
-    flex: 1,
-    fontSize: 14,
-  },
-  primaryBtn: {
-    paddingVertical: 15,
-    borderRadius: 16,
-    alignItems: 'center',
-    justifyContent: 'center',
-    marginTop: 8,
-    shadowColor: '#F43F5E',
-    shadowOffset: { width: 0, height: 4 },
-    shadowOpacity: 0.3,
-    shadowRadius: 8,
-    elevation: 3,
-  },
-  primaryBtnText: {
-    color: '#FFFFFF',
-    fontSize: 15,
-    fontWeight: '800',
+    padding: 18,
+    gap: 14,
   },
   bottomLinkRow: {
     flexDirection: 'row',
     alignItems: 'center',
     justifyContent: 'center',
-    marginTop: 8,
+    marginTop: 4,
   },
   bottomLinkText: {
-    fontSize: 13,
+    fontSize: 13.5,
   },
   loginLink: {
-    fontSize: 13,
-    fontWeight: '700',
+    fontSize: 13.5,
+    fontWeight: '800',
   },
 });

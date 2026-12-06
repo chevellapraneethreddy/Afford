@@ -1,6 +1,5 @@
 import React, { useEffect, useMemo, useState } from 'react';
 import {
-  FlatList,
   Image,
   Platform,
   ScrollView,
@@ -14,72 +13,26 @@ import { SafeAreaView } from 'react-native-safe-area-context';
 import { router, useLocalSearchParams } from 'expo-router';
 import {
   ArrowLeft,
-  Grid,
+  Gift,
   Heart,
   Lock,
+  MapPin,
   MessageCircle,
-  MoreVertical,
+  MoreHorizontal,
   ShieldCheck,
   Sparkles,
   UserCheck,
   UserPlus,
-  Video as VideoIcon,
 } from 'lucide-react-native';
+import { EmptyState } from '@/components/EmptyState';
+import { MemoryCard } from '@/components/MemoryCard';
+import { ProfileAvatar } from '@/components/ProfileAvatar';
+import { TealButton } from '@/components/TealButton';
 import { BrandColors } from '@/constants/Colors';
 import { useAuth, isValidSocialPost } from '@/context/AuthContext';
 import { useTheme } from '@/context/ThemeContext';
 import { supabase } from '@/lib/supabase';
 import { Post, UserProfile } from '@/types';
-
-const GridItemView: React.FC<{ item: Post }> = ({ item }) => {
-  const [hasError, setHasError] = useState(false);
-  const isInvalid = !item.mediaUrl || (Platform.OS === 'web' && item.mediaUrl.startsWith('file://')) || item.mediaUrl.includes('RmlsZSBub3QgZm91bmQ=');
-
-  return (
-    <View style={styles.gridItem}>
-      {!hasError && !isInvalid ? (
-        item.mediaType === 'video' ? (
-          Platform.OS === 'web' ? (
-            // @ts-ignore
-            <video
-              src={item.mediaUrl}
-              style={{ width: '100%', height: '100%', objectFit: 'cover', borderRadius: 4 }}
-              muted
-              playsInline
-            />
-          ) : (
-            <View style={[styles.gridImage, { backgroundColor: '#0F172A', alignItems: 'center', justifyContent: 'center' }]}>
-              <VideoIcon size={24} color="#FFFFFF" />
-            </View>
-          )
-        ) : (
-          <Image
-            source={{ uri: item.mediaUrl }}
-            style={styles.gridImage}
-            resizeMode="cover"
-            onError={() => setHasError(true)}
-          />
-        )
-      ) : (
-        <LinearGradient
-          colors={['#1E1B4B', '#0F172A']}
-          style={[styles.gridImage, { alignItems: 'center', justifyContent: 'center' }]}
-        >
-          <Sparkles size={18} color={BrandColors.primaryCoral} />
-        </LinearGradient>
-      )}
-      <LinearGradient
-        colors={['transparent', 'rgba(0,0,0,0.45)']}
-        style={styles.gridOverlay}
-      >
-        <View style={styles.gridLikesRow}>
-          <Heart size={11} color="#FFFFFF" fill="#FFFFFF" />
-          <Text style={styles.gridLikesText}>{item.likesCount}</Text>
-        </View>
-      </LinearGradient>
-    </View>
-  );
-};
 
 export default function UserProfileScreen() {
   const { id } = useLocalSearchParams<{ id: string }>();
@@ -88,16 +41,25 @@ export default function UserProfileScreen() {
     user: currentUser,
     allUsers,
     posts,
+    conversations,
     followingIds,
     toggleFollow,
     startConversation,
     sendMissYouGesture,
     refreshPosts,
+    recordViewedProfile,
+    pinPerson,
   } = useAuth();
 
-  const [fetchedUser, setFetchedUser] = useState<UserProfile | null>(null);
+  useEffect(() => {
+    if (id && id !== currentUser?.id) {
+      recordViewedProfile(id);
+    }
+  }, [id, currentUser?.id, recordViewedProfile]);
 
-  // Directly fetch profile from Supabase if not already cached in memory
+  const [fetchedUser, setFetchedUser] = useState<UserProfile | null>(null);
+  const [activeTab, setActiveTab] = useState<'moments' | 'effort'>('moments');
+
   useEffect(() => {
     if (!id || id === currentUser?.id) return;
     const exists = allUsers.find((u) => u.id === id || u.username === id);
@@ -128,24 +90,17 @@ export default function UserProfileScreen() {
               createdAt: data.created_at,
             });
           }
-        } catch {
-          // ignore error
-        }
+        } catch {}
       })();
     }
   }, [id, allUsers, currentUser?.id]);
 
-  // Find target profile
   const profile: UserProfile = useMemo(() => {
-    if (id === currentUser?.id) {
-      return currentUser;
-    }
+    if (id === currentUser?.id) return currentUser;
     const found = allUsers.find((u) => u.id === id || u.username === id);
     if (found) return found;
-
     if (fetchedUser) return fetchedUser;
 
-    // Fallback: check posts
     const postWithUser = posts.find((p) => p.userId === id || p.user.id === id);
     if (postWithUser) {
       return {
@@ -153,7 +108,7 @@ export default function UserProfileScreen() {
         username: postWithUser.user.username,
         displayName: postWithUser.user.displayName,
         avatarUrl: postWithUser.user.avatarUrl,
-        bio: 'Connecting on AFFORD.',
+        bio: '',
         isPrivate: false,
         missYouNotificationsEnabled: true,
         streakNotificationsEnabled: true,
@@ -190,9 +145,6 @@ export default function UserProfileScreen() {
     (profile.username && followingIds.includes(profile.username)) ||
     (id && followingIds.includes(id));
 
-  const [avatarError, setAvatarError] = useState(false);
-
-  // Directly fetch moments / posts for this profile from Supabase
   const [fetchedPosts, setFetchedPosts] = useState<Post[]>([]);
   useEffect(() => {
     if (!profile?.id) return;
@@ -233,37 +185,28 @@ export default function UserProfileScreen() {
     })();
   }, [profile?.id]);
 
-  // User posts combined from store and database
   const userPosts: Post[] = useMemo(() => {
     const map = new Map<string, Post>();
     posts
       .filter((p) => {
-        if (!isValidSocialPost(p)) {
-          return false;
-        }
+        if (!isValidSocialPost(p)) return false;
         if (p.mediaUrl.startsWith('file:') || p.mediaUrl.startsWith('content:')) {
-          if (Platform.OS === 'web' || !isMe) {
-            return false;
-          }
+          if (Platform.OS === 'web' || !isMe) return false;
         }
         return (
           p.userId === profile.id ||
           p.user?.id === profile.id ||
-          (profile.username && p.user?.username?.toLowerCase() === profile.username.toLowerCase()) ||
-          (profile.displayName && p.user?.displayName?.toLowerCase() === profile.displayName.toLowerCase())
+          (profile.username &&
+            p.user?.username?.toLowerCase() === profile.username.toLowerCase())
         );
       })
       .forEach((p) => map.set(p.id, p));
 
     fetchedPosts
       .filter((p) => {
-        if (!isValidSocialPost(p)) {
-          return false;
-        }
+        if (!isValidSocialPost(p)) return false;
         if (p.mediaUrl.startsWith('file:') || p.mediaUrl.startsWith('content:')) {
-          if (Platform.OS === 'web' || !isMe) {
-            return false;
-          }
+          if (Platform.OS === 'web' || !isMe) return false;
         }
         return true;
       })
@@ -274,31 +217,34 @@ export default function UserProfileScreen() {
     return Array.from(map.values()).sort(
       (a, b) => new Date(b.createdAt).getTime() - new Date(a.createdAt).getTime()
     );
-  }, [posts, profile.id, profile.username, profile.displayName, fetchedPosts, isMe]);
+  }, [posts, profile.id, profile.username, fetchedPosts, isMe]);
 
-  // Safe avatar URL handling - avoid broken blob or file URLs from other tabs/browsers
   const displayAvatarUrl = useMemo(() => {
-    if (avatarError || !profile.avatarUrl) {
-      return null;
-    }
+    if (!profile.avatarUrl) return null;
     if ((profile.avatarUrl.startsWith('blob:') || profile.avatarUrl.startsWith('file:')) && !isMe) {
       return null;
     }
-    if (profile.avatarUrl.includes('534528741775')) {
-      return null;
-    }
+    if (profile.avatarUrl.includes('534528741775')) return null;
     return profile.avatarUrl;
-  }, [profile.avatarUrl, avatarError, isMe]);
+  }, [profile.avatarUrl, isMe]);
 
   const displayUsername = useMemo(() => {
     if (profile.username && profile.username !== 'alex_rivera') {
       return profile.username;
     }
     if (profile.displayName && profile.displayName !== 'Alex Rivera') {
-      return profile.displayName.toLowerCase().replace(/[^a-z0-9_]/g, '_').slice(0, 20);
+      return profile.displayName
+        .toLowerCase()
+        .replace(/[^a-z0-9_]/g, '_')
+        .slice(0, 20);
     }
     return profile.username || 'member';
   }, [profile.username, profile.displayName]);
+
+  const sharedConv = useMemo(
+    () => conversations.find((c) => c.otherUser?.id === profile.id),
+    [conversations, profile.id]
+  );
 
   const [missYouSent, setMissYouSent] = useState(false);
 
@@ -318,200 +264,348 @@ export default function UserProfileScreen() {
     }, 2000);
   };
 
+  const latestCoverUri =
+    profile.bannerUrl ||
+    userPosts.find(
+      (p) => p.mediaType === 'image' && Boolean(p.mediaUrl) && !(Platform.OS === 'web' && p.mediaUrl.startsWith('file://'))
+    )?.mediaUrl;
+  const activeBannerPosY = typeof profile.bannerPositionY === 'number' ? profile.bannerPositionY : 0.5;
+  const isPinnedPartner = currentUser?.pinnedPersonId === profile.id;
+
   return (
     <SafeAreaView style={[styles.safeArea, { backgroundColor: colors.background }]}>
-      {/* Top Header */}
-      <View style={[styles.header, { borderBottomColor: colors.border }]}>
+      {/* Reference Screen 4 Top Bar: ← | Name | ••• */}
+      <View style={styles.header}>
         <TouchableOpacity
           onPress={() => router.back()}
           style={styles.backBtn}
           accessibilityRole="button"
           accessibilityLabel="Back"
         >
-          <ArrowLeft size={22} color={colors.text} />
+          <ArrowLeft size={21} color={colors.text} />
         </TouchableOpacity>
 
         <View style={styles.headerTitleWrap}>
           <Text style={[styles.headerUsername, { color: colors.text }]}>
-            @{displayUsername}
+            {profile.displayName}
           </Text>
-          {profile.isVerified && (
-            <ShieldCheck size={15} color="#3B82F6" />
-          )}
+          {profile.isVerified && <ShieldCheck size={15} color={colors.tint} />}
         </View>
 
-        <TouchableOpacity style={styles.moreBtn}>
-          <MoreVertical size={20} color={colors.textSecondary} />
+        <TouchableOpacity
+          onPress={() => {
+            if (!isMe && profile.id) {
+              pinPerson(isPinnedPartner ? null : profile.id);
+            }
+          }}
+          style={styles.backBtn}
+          accessibilityLabel={isPinnedPartner ? 'Unpin special person' : 'Pin special person for quick Miss You'}
+        >
+          <MoreHorizontal size={21} color={colors.text} />
         </TouchableOpacity>
       </View>
 
       <ScrollView showsVerticalScrollIndicator={false} contentContainerStyle={styles.container}>
-        {/* Profile Info Card */}
-        <View style={[styles.profileCard, { backgroundColor: colors.card, borderColor: colors.border }]}>
-          <View style={styles.topRow}>
-            {/* Avatar with Radiant Gradient Ring */}
-            <View style={styles.avatarWrapper}>
+        {/* Reference Screen 4 Open Profile Layout */}
+        <View style={styles.profileHeroWrap}>
+          <View style={[styles.coverBannerWrap, { borderColor: colors.border }]}>
+            {latestCoverUri ? (
+              <Image
+                source={{ uri: latestCoverUri }}
+                style={[
+                  styles.coverBannerPositioned,
+                  { top: -(activeBannerPosY * 72) },
+                ]}
+                resizeMode="cover"
+              />
+            ) : (
               <LinearGradient
-                colors={BrandColors.coralGradient}
-                style={styles.avatarGradientRing}
-              >
-                <View style={[styles.avatarInner, { backgroundColor: colors.card }]}>
-                  {displayAvatarUrl ? (
-                    <Image
-                      source={{ uri: displayAvatarUrl }}
-                      style={styles.avatar}
-                      resizeMode="cover"
-                      onError={() => setAvatarError(true)}
-                    />
-                  ) : (
-                    <View style={{ width: '100%', height: '100%', backgroundColor: colors.inputBackground, alignItems: 'center', justifyContent: 'center' }}>
-                      <Text style={[styles.avatarInitial, { color: colors.tint }]}>
-                        {(profile.displayName || profile.username || 'P').charAt(0).toUpperCase()}
-                      </Text>
-                    </View>
-                  )}
-                </View>
-              </LinearGradient>
+                colors={isDark ? ['#181B20', '#232830'] : ['#F3F4F6', '#E5E7EB']}
+                start={{ x: 0, y: 0 }}
+                end={{ x: 1, y: 1 }}
+                style={styles.coverBanner}
+              />
+            )}
+            <LinearGradient
+              colors={
+                latestCoverUri
+                  ? ['rgba(0,0,0,0.08)', 'rgba(0,0,0,0.48)']
+                  : ['transparent', 'transparent']
+              }
+              style={styles.coverOverlay}
+            />
+            {profile.bannerText ? (
+              <View style={styles.bannerMessageWrap}>
+                <Text
+                  style={[
+                    styles.bannerMessageText,
+                    { color: latestCoverUri ? '#FFFFFF' : colors.text },
+                  ]}
+                  numberOfLines={2}
+                >
+                  {profile.bannerText}
+                </Text>
+              </View>
+            ) : null}
+          </View>
+
+          <View style={styles.avatarAndActionsRow}>
+            <View style={styles.avatarWrapper}>
+              <ProfileAvatar
+                uri={displayAvatarUrl}
+                name={profile.displayName || profile.username}
+                size={86}
+                borderColor={colors.background}
+              />
               {profile.isPrivate && (
-                <View style={[styles.privateBadge, { backgroundColor: colors.tint }]}>
+                <View
+                  style={[
+                    styles.privateBadge,
+                    { backgroundColor: colors.tint, borderColor: colors.background },
+                  ]}
+                >
                   <Lock size={10} color="#FFFFFF" />
                 </View>
               )}
             </View>
 
-            {/* Stats Row */}
-            <View style={styles.statsRow}>
-              <View style={styles.statCol}>
-                <Text style={[styles.statValue, { color: colors.text }]}>
-                  {userPosts.length}
-                </Text>
-                <Text style={[styles.statLabel, { color: colors.textSecondary }]}>Memories</Text>
-              </View>
+            {/* Action Buttons */}
+            <View style={styles.actionRow}>
+              {isMe ? (
+                <TealButton
+                  title="Edit Profile"
+                  variant="mint"
+                  size="sm"
+                  onPress={() => router.push('/(tabs)/profile')}
+                />
+              ) : (
+                <>
+                  <TouchableOpacity
+                    onPress={() => toggleFollow(profile.id)}
+                    style={[
+                      styles.followBtn,
+                      isFollowing
+                        ? {
+                            backgroundColor: colors.card,
+                            borderColor: colors.border,
+                            borderWidth: 1,
+                          }
+                        : {
+                            backgroundColor: colors.tint,
+                            borderColor: colors.tint,
+                          },
+                    ]}
+                  >
+                    {isFollowing ? (
+                      <>
+                        <UserCheck
+                          size={14}
+                          color={colors.text}
+                        />
+                        <Text
+                          style={[
+                            styles.actionBtnText,
+                            { color: colors.text },
+                          ]}
+                        >
+                          Following
+                        </Text>
+                      </>
+                    ) : (
+                      <>
+                        <UserPlus size={14} color="#FFFFFF" />
+                        <Text style={[styles.actionBtnText, { color: '#FFFFFF' }]}>
+                          Follow
+                        </Text>
+                      </>
+                    )}
+                  </TouchableOpacity>
 
-              <View style={styles.statCol}>
-                <Text style={[styles.statValue, { color: colors.text }]}>
-                  {profile.followersCount ?? 0}
-                </Text>
-                <Text style={[styles.statLabel, { color: colors.textSecondary }]}>Followers</Text>
-              </View>
+                  <TouchableOpacity
+                    onPress={handleSendMissYou}
+                    style={[
+                      styles.iconActionBtn,
+                      missYouSent
+                        ? { backgroundColor: BrandColors.heartRed, borderColor: BrandColors.heartRed }
+                        : { backgroundColor: colors.mint, borderColor: colors.border },
+                    ]}
+                    accessibilityRole="button"
+                    accessibilityLabel={`Send Miss You signal to ${profile.displayName}`}
+                  >
+                    <Gift
+                      size={16}
+                      color={missYouSent ? '#FFFFFF' : colors.tint}
+                    />
+                  </TouchableOpacity>
 
-              <View style={styles.statCol}>
-                <Text style={[styles.statValue, { color: colors.text }]}>
-                  {profile.followingCount ?? 0}
-                </Text>
-                <Text style={[styles.statLabel, { color: colors.textSecondary }]}>Following</Text>
-              </View>
+                  <TouchableOpacity
+                    onPress={handleStartChat}
+                    style={[
+                      styles.iconActionBtn,
+                      { backgroundColor: colors.card, borderColor: colors.border },
+                    ]}
+                    accessibilityLabel={`Message ${profile.displayName}`}
+                  >
+                    <MessageCircle size={17} color={colors.tint} />
+                  </TouchableOpacity>
+                </>
+              )}
             </View>
           </View>
 
-          {/* User Name & Bio */}
+          {/* Identity & Bio */}
           <View style={styles.bioSection}>
             <View style={styles.nameRow}>
               <Text style={[styles.displayName, { color: colors.text }]}>
                 {profile.displayName}
               </Text>
-              {profile.isVerified && (
-                <ShieldCheck size={15} color="#3B82F6" />
-              )}
+              {profile.isVerified && <ShieldCheck size={15} color={colors.tint} />}
             </View>
+            <Text style={[styles.handleText, { color: colors.textSecondary }]}>
+              @{displayUsername}
+            </Text>
             {profile.bio ? (
-              <Text style={[styles.bioText, { color: colors.textSecondary }]}>
-                {profile.bio}
-              </Text>
+              <Text style={[styles.bioText, { color: colors.text }]}>{profile.bio}</Text>
             ) : (
               <Text style={[styles.bioText, { color: colors.textMuted }]}>
-                No bio yet. Connecting on AFFORD.
+                Connecting on AFFORD.
               </Text>
             )}
+            {profile.locationSharingEnabled && (profile.regionCity || profile.regionState || profile.regionCountry) ? (
+              <View style={styles.profileRegionRow}>
+                <MapPin size={12} color={colors.textSecondary} />
+                <Text style={[styles.profileRegionText, { color: colors.textSecondary }]}>
+                  {[profile.regionCity, profile.regionState, profile.regionCountry].filter(Boolean).join(' · ')}
+                </Text>
+              </View>
+            ) : null}
           </View>
 
-          {/* Action Buttons */}
-          <View style={styles.actionRow}>
-            {isMe ? (
-              <TouchableOpacity
-                onPress={() => router.push('/(tabs)/profile')}
-                style={[styles.primaryActionBtn, { backgroundColor: colors.inputBackground, borderColor: colors.border }]}
-              >
-                <Text style={[styles.primaryActionText, { color: colors.text }]}>Edit Profile</Text>
-              </TouchableOpacity>
-            ) : (
-              <>
-                {/* Follow Button */}
-                <TouchableOpacity
-                  onPress={() => toggleFollow(profile.id)}
-                  style={[
-                    styles.followBtn,
-                    isFollowing
-                      ? { backgroundColor: colors.inputBackground, borderColor: colors.border }
-                      : { backgroundColor: colors.tint, borderColor: colors.tint },
-                  ]}
-                >
-                  {isFollowing ? (
-                    <>
-                      <UserCheck size={16} color={colors.text} />
-                      <Text style={[styles.actionBtnText, { color: colors.text }]}>Following</Text>
-                    </>
-                  ) : (
-                    <>
-                      <UserPlus size={16} color="#FFFFFF" />
-                      <Text style={[styles.actionBtnText, { color: '#FFFFFF' }]}>Connect</Text>
-                    </>
-                  )}
-                </TouchableOpacity>
-
-                {/* Message Button */}
-                <TouchableOpacity
-                  onPress={handleStartChat}
-                  style={[styles.messageBtn, { backgroundColor: colors.inputBackground, borderColor: colors.border }]}
-                >
-                  <MessageCircle size={16} color={colors.text} />
-                  <Text style={[styles.actionBtnText, { color: colors.text }]}>Message</Text>
-                </TouchableOpacity>
-
-                {/* Miss You Button */}
-                <TouchableOpacity
-                  onPress={handleSendMissYou}
-                  style={[
-                    styles.missYouBtn,
-                    missYouSent
-                      ? { backgroundColor: '#FF4D8D', borderColor: '#FF4D8D' }
-                      : { backgroundColor: 'rgba(244, 63, 94, 0.08)', borderColor: 'rgba(244, 63, 94, 0.25)' },
-                  ]}
-                  accessibilityRole="button"
-                  accessibilityLabel={`Send Miss You signal to ${profile.displayName}`}
-                >
-                  <Heart size={16} color={missYouSent ? '#FFFFFF' : colors.tint} fill={missYouSent ? '#FFFFFF' : colors.tint} />
-                </TouchableOpacity>
-              </>
-            )}
-          </View>
-        </View>
-
-        {/* Tab Header */}
-        <View style={[styles.tabBar, { borderBottomColor: colors.border }]}>
-          <View style={[styles.activeTab, { borderBottomColor: colors.tint }]}>
-            <Grid size={18} color={colors.tint} />
-            <Text style={[styles.activeTabText, { color: colors.tint }]}>Memories</Text>
-          </View>
-        </View>
-
-        {/* Posts Grid */}
-        <View style={styles.gridContainer}>
-          {userPosts.length > 0 ? (
-            userPosts.map((item) => (
-              <GridItemView key={item.id} item={item} />
-            ))
-          ) : (
-            <View style={styles.emptyContainer}>
-              <Text style={[styles.emptyTitle, { color: colors.textSecondary }]}>
-                No memories posted yet
+          {/* 3-Column Stats */}
+          <View style={styles.statsRow}>
+            <View style={styles.statCol}>
+              <Text style={[styles.statValue, { color: colors.text }]}>
+                {userPosts.length}
               </Text>
-              <Text style={[styles.emptySubtitle, { color: colors.textMuted }]}>
-                When {profile.displayName} posts moments, they will appear here.
+              <Text style={[styles.statLabel, { color: colors.textSecondary }]}>
+                Posts
               </Text>
             </View>
-          )}
+
+            <View style={styles.statCol}>
+              <Text style={[styles.statValue, { color: colors.text }]}>
+                {profile.followersCount ?? 0}
+              </Text>
+              <Text style={[styles.statLabel, { color: colors.textSecondary }]}>
+                Followers
+              </Text>
+            </View>
+
+            <View style={styles.statCol}>
+              <Text style={[styles.statValue, { color: colors.text }]}>
+                {profile.followingCount ?? 0}
+              </Text>
+              <Text style={[styles.statLabel, { color: colors.textSecondary }]}>
+                Following
+              </Text>
+            </View>
+          </View>
         </View>
+
+        {/* Underline Tabs */}
+        <View style={[styles.tabBar, { borderBottomColor: colors.border }]}>
+          <TouchableOpacity
+            onPress={() => setActiveTab('moments')}
+            style={[
+              styles.tabItem,
+              activeTab === 'moments' && [styles.activeTab, { borderBottomColor: colors.tint }],
+            ]}
+          >
+            <Text
+              style={[
+                styles.tabText,
+                { color: activeTab === 'moments' ? colors.tint : colors.textSecondary },
+              ]}
+            >
+              Moments
+            </Text>
+          </TouchableOpacity>
+
+          <TouchableOpacity
+            onPress={() => setActiveTab('effort')}
+            style={[
+              styles.tabItem,
+              activeTab === 'effort' && [styles.activeTab, { borderBottomColor: colors.tint }],
+            ]}
+          >
+            <Text
+              style={[
+                styles.tabText,
+                { color: activeTab === 'effort' ? colors.tint : colors.textSecondary },
+              ]}
+            >
+              Bond & Effort
+            </Text>
+          </TouchableOpacity>
+        </View>
+
+        {activeTab === 'moments' ? (
+          userPosts.length > 0 ? (
+            <View style={styles.gridContainer}>
+              {userPosts.map((item) => (
+                <MemoryCard
+                  key={item.id}
+                  post={item}
+                  onPress={() => router.push('/(tabs)')}
+                  style={styles.gridItem}
+                />
+              ))}
+            </View>
+          ) : (
+            <EmptyState
+              icon={<Sparkles size={24} color={colors.tint} />}
+              title="No memories posted yet"
+              subtitle={`When ${profile.displayName} shares moments, they will appear here.`}
+            />
+          )
+        ) : (
+          <View style={styles.bondCardWrap}>
+            <View
+              style={[
+                styles.bondCard,
+                { backgroundColor: colors.card, borderColor: colors.border },
+              ]}
+            >
+              <View style={[styles.bondIcon, { backgroundColor: colors.mint }]}>
+                <Heart size={24} color={colors.tint} fill={colors.tint} />
+              </View>
+              <Text style={[styles.bondTitle, { color: colors.text }]}>
+                Connection with {profile.displayName.split(' ')[0]}
+              </Text>
+              <Text style={[styles.bondSub, { color: colors.textSecondary }]}>
+                {sharedConv
+                  ? `${sharedConv.missYouCount || 0} Miss You signals sent · ${sharedConv.streakDays || 0}d streak`
+                  : 'Send a message or Miss You signal to build your shared Effort history.'}
+              </Text>
+              {!isMe && (
+                <TealButton
+                  title={sharedConv ? 'Open Friendship Bond' : 'Start Conversation'}
+                  onPress={() => {
+                    if (sharedConv) {
+                      router.push({
+                        pathname: '/friendship/[id]',
+                        params: { id: profile.id },
+                      });
+                    } else {
+                      handleStartChat();
+                    }
+                  }}
+                  style={{ marginTop: 8 }}
+                />
+              )}
+            </View>
+          </View>
+        )}
       </ScrollView>
     </SafeAreaView>
   );
@@ -526,13 +620,11 @@ const styles = StyleSheet.create({
     alignItems: 'center',
     justifyContent: 'space-between',
     paddingHorizontal: 16,
-    paddingVertical: 12,
-    borderBottomWidth: StyleSheet.hairlineWidth,
+    height: 54,
   },
   backBtn: {
     width: 36,
     height: 36,
-    borderRadius: 18,
     alignItems: 'center',
     justifyContent: 'center',
   },
@@ -542,90 +634,115 @@ const styles = StyleSheet.create({
     gap: 6,
   },
   headerUsername: {
-    fontSize: 16,
+    fontSize: 16.5,
     fontWeight: '800',
-  },
-  moreBtn: {
-    width: 36,
-    height: 36,
-    borderRadius: 18,
-    alignItems: 'center',
-    justifyContent: 'center',
   },
   container: {
     paddingBottom: 40,
   },
-  profileCard: {
-    margin: 16,
-    padding: 16,
-    borderRadius: 24,
-    borderWidth: 1,
-    gap: 16,
+  profileHeroWrap: {
+    paddingBottom: 8,
   },
-  topRow: {
+  coverBannerWrap: {
+    marginHorizontal: 16,
+    height: 136,
+    borderRadius: 20,
+    borderWidth: 1,
+    overflow: 'hidden',
+    position: 'relative',
+  },
+  coverBanner: {
+    height: '100%',
+    width: '100%',
+  },
+  coverBannerPositioned: {
+    position: 'absolute',
+    left: 0,
+    right: 0,
+    width: '100%',
+    height: 208,
+  },
+  bannerMessageWrap: {
+    position: 'absolute',
+    left: 16,
+    right: 16,
+    bottom: 14,
+  },
+  bannerMessageText: {
+    fontSize: 13.5,
+    fontWeight: '700',
+    lineHeight: 18,
+  },
+  profileRegionRow: {
     flexDirection: 'row',
     alignItems: 'center',
-    gap: 16,
+    gap: 5,
+    marginTop: 6,
+  },
+  profileRegionText: {
+    fontSize: 12,
+    fontWeight: '500',
+  },
+  coverOverlay: {
+    position: 'absolute',
+    top: 0,
+    right: 0,
+    bottom: 0,
+    left: 0,
+  },
+  avatarAndActionsRow: {
+    flexDirection: 'row',
+    alignItems: 'flex-end',
+    justifyContent: 'space-between',
+    paddingHorizontal: 24,
+    marginTop: -44,
   },
   avatarWrapper: {
     position: 'relative',
   },
-  avatarGradientRing: {
-    width: 76,
-    height: 76,
-    borderRadius: 38,
-    padding: 2.5,
-    alignItems: 'center',
-    justifyContent: 'center',
-  },
-  avatarInner: {
-    width: 71,
-    height: 71,
-    borderRadius: 35.5,
-    overflow: 'hidden',
-    alignItems: 'center',
-    justifyContent: 'center',
-    backgroundColor: '#FFFFFF',
-  },
-  avatar: {
-    width: 71,
-    height: 71,
-    borderRadius: 35.5,
-  },
-  avatarInitial: {
-    fontSize: 28,
-    fontWeight: '800',
-  },
   privateBadge: {
     position: 'absolute',
-    bottom: 0,
-    right: 0,
+    bottom: 2,
+    right: 2,
     width: 22,
     height: 22,
     borderRadius: 11,
     alignItems: 'center',
     justifyContent: 'center',
     borderWidth: 2,
-    borderColor: '#FFFFFF',
   },
-  statsRow: {
-    flex: 1,
+  actionRow: {
     flexDirection: 'row',
-    justifyContent: 'space-around',
-  },
-  statCol: {
     alignItems: 'center',
+    gap: 8,
+    marginBottom: 4,
   },
-  statValue: {
-    fontSize: 18,
-    fontWeight: '800',
+  followBtn: {
+    flexDirection: 'row',
+    alignItems: 'center',
+    justifyContent: 'center',
+    paddingHorizontal: 14,
+    paddingVertical: 8,
+    borderRadius: 999,
+    borderWidth: 1,
+    gap: 5,
   },
-  statLabel: {
-    fontSize: 11,
-    marginTop: 2,
+  actionBtnText: {
+    fontSize: 12.5,
+    fontWeight: '700',
+  },
+  iconActionBtn: {
+    width: 36,
+    height: 36,
+    borderRadius: 18,
+    borderWidth: 1,
+    alignItems: 'center',
+    justifyContent: 'center',
   },
   bioSection: {
-    gap: 4,
+    paddingHorizontal: 16,
+    marginTop: 10,
+    gap: 2,
   },
   nameRow: {
     flexDirection: 'row',
@@ -633,129 +750,91 @@ const styles = StyleSheet.create({
     gap: 6,
   },
   displayName: {
-    fontSize: 17,
-    fontWeight: '800',
+    fontSize: 19,
+    fontWeight: '900',
+  },
+  handleText: {
+    fontSize: 13,
+    fontWeight: '500',
   },
   bioText: {
     fontSize: 13.5,
     lineHeight: 19,
+    marginTop: 6,
   },
-  actionRow: {
+  statsRow: {
     flexDirection: 'row',
-    gap: 8,
+    justifyContent: 'space-around',
+    marginTop: 14,
+    paddingTop: 10,
+    marginHorizontal: 16,
   },
-  primaryActionBtn: {
-    flex: 1,
-    paddingVertical: 10,
-    borderRadius: 14,
-    borderWidth: 1,
+  statCol: {
     alignItems: 'center',
-    justifyContent: 'center',
   },
-  primaryActionText: {
-    fontSize: 14,
-    fontWeight: '700',
+  statValue: {
+    fontSize: 18,
+    fontWeight: '900',
   },
-  followBtn: {
-    flex: 1,
-    flexDirection: 'row',
-    alignItems: 'center',
-    justifyContent: 'center',
-    paddingVertical: 10,
-    borderRadius: 14,
-    borderWidth: 1,
-    gap: 6,
-  },
-  messageBtn: {
-    flex: 1,
-    flexDirection: 'row',
-    alignItems: 'center',
-    justifyContent: 'center',
-    paddingVertical: 10,
-    borderRadius: 14,
-    borderWidth: 1,
-    gap: 6,
-  },
-  missYouBtn: {
-    width: 44,
-    height: 44,
-    borderRadius: 14,
-    borderWidth: 1,
-    alignItems: 'center',
-    justifyContent: 'center',
-  },
-  actionBtnText: {
-    fontSize: 13.5,
-    fontWeight: '700',
+  statLabel: {
+    fontSize: 11.5,
+    marginTop: 2,
+    fontWeight: '600',
   },
   tabBar: {
     flexDirection: 'row',
-    justifyContent: 'center',
     borderBottomWidth: StyleSheet.hairlineWidth,
     marginHorizontal: 16,
   },
-  activeTab: {
-    flexDirection: 'row',
+  tabItem: {
+    flex: 1,
     alignItems: 'center',
-    gap: 6,
     paddingVertical: 12,
-    paddingHorizontal: 20,
-    borderBottomWidth: 2,
+    borderBottomWidth: 2.5,
+    borderBottomColor: 'transparent',
   },
-  activeTabText: {
+  activeTab: {
+    borderBottomWidth: 2.5,
+  },
+  tabText: {
     fontSize: 13.5,
-    fontWeight: '700',
+    fontWeight: '800',
   },
   gridContainer: {
     flexDirection: 'row',
     flexWrap: 'wrap',
-    padding: 1,
-  },
-  gridItem: {
-    width: '33.333%',
-    aspectRatio: 1,
-    padding: 1,
-    position: 'relative',
-  },
-  gridImage: {
-    width: '100%',
-    height: '100%',
-    borderRadius: 4,
-  },
-  gridOverlay: {
-    position: 'absolute',
-    bottom: 1,
-    left: 1,
-    right: 1,
-    height: 30,
-    justifyContent: 'flex-end',
-    padding: 4,
-    borderBottomLeftRadius: 4,
-    borderBottomRightRadius: 4,
-  },
-  gridLikesRow: {
-    flexDirection: 'row',
-    alignItems: 'center',
-    gap: 4,
-  },
-  gridLikesText: {
-    color: '#FFFFFF',
-    fontSize: 10,
-    fontWeight: '700',
-  },
-  emptyContainer: {
-    width: '100%',
-    padding: 40,
-    alignItems: 'center',
-    justifyContent: 'center',
+    paddingHorizontal: 16,
+    paddingTop: 14,
     gap: 8,
   },
-  emptyTitle: {
-    fontSize: 15,
-    fontWeight: '700',
+  gridItem: {
+    width: '48.8%',
+    aspectRatio: 1.18,
   },
-  emptySubtitle: {
-    fontSize: 12,
+  bondCardWrap: {
+    padding: 16,
+  },
+  bondCard: {
+    borderRadius: 22,
+    borderWidth: 1,
+    padding: 22,
+    alignItems: 'center',
+    gap: 10,
+  },
+  bondIcon: {
+    width: 52,
+    height: 52,
+    borderRadius: 26,
+    alignItems: 'center',
+    justifyContent: 'center',
+  },
+  bondTitle: {
+    fontSize: 16,
+    fontWeight: '800',
+  },
+  bondSub: {
+    fontSize: 13,
     textAlign: 'center',
+    lineHeight: 19,
   },
 });

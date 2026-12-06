@@ -1,27 +1,18 @@
 import React, { useState } from 'react';
 import {
   Image,
-  Platform,
   StyleSheet,
   Text,
   TouchableOpacity,
   View,
 } from 'react-native';
 import { LinearGradient } from 'expo-linear-gradient';
-import {
-  Calendar,
-  Clock,
-  Heart,
-  MapPin,
-  Send,
-  Share2,
-  Sparkles,
-  Star,
-} from 'lucide-react-native';
-import { BrandColors } from '@/constants/Colors';
+import { MapPin, Send, Share2, Sparkles, Star } from 'lucide-react-native';
+import { BrandColors, DesignTokens } from '@/constants/Colors';
 import { useAuth } from '@/context/AuthContext';
 import { useTheme } from '@/context/ThemeContext';
 import { OnThisDayMemory } from '@/types';
+import { ProfileAvatar } from './ProfileAvatar';
 
 interface OnThisDayCardProps {
   memory: OnThisDayMemory;
@@ -38,8 +29,6 @@ export const OnThisDayCard: React.FC<OnThisDayCardProps> = ({
   const { createStory, user } = useAuth();
   const [isShared, setIsShared] = useState(false);
 
-  // Privacy check: If Close Friends Only, ensure current user has access
-  // (In our app, user is author or has close friend relationship)
   const isAuthor = memory.user.id === user?.id;
 
   const handleShare = () => {
@@ -62,14 +51,14 @@ export const OnThisDayCard: React.FC<OnThisDayCardProps> = ({
         styles.card,
         {
           backgroundColor: colors.card,
-          borderColor: isDark ? 'rgba(251, 191, 36, 0.35)' : 'rgba(245, 158, 11, 0.3)',
+          borderColor: colors.border,
         },
+        isDark ? DesignTokens.shadow.cardDark : DesignTokens.shadow.cardLight,
       ]}
     >
-      {/* Golden nostalgic gradient halo */}
       <LinearGradient
         colors={[
-          isDark ? 'rgba(245, 158, 11, 0.12)' : 'rgba(254, 243, 199, 0.7)',
+          isDark ? 'rgba(22, 184, 173, 0.14)' : 'rgba(221, 248, 241, 0.7)',
           'transparent',
         ]}
         start={{ x: 0, y: 0 }}
@@ -81,18 +70,18 @@ export const OnThisDayCard: React.FC<OnThisDayCardProps> = ({
       <View style={styles.headerRow}>
         <View style={styles.headerTitleRow}>
           <LinearGradient
-            colors={(['#F59E0B', '#D97706'] as const)}
+            colors={isDark ? BrandColors.darkTealGradient : BrandColors.tealGradient}
             style={styles.headerIconWrap}
           >
             <Sparkles size={14} color="#FFFFFF" />
           </LinearGradient>
           <View>
             <View style={styles.badgeRow}>
-              <Text style={[styles.mainBadgeText, { color: isDark ? '#FCD34D' : '#B45309' }]}>
+              <Text style={[styles.mainBadgeText, { color: colors.tint }]}>
                 ON THIS DAY
               </Text>
               <Text style={[styles.dotSeparator, { color: colors.textSecondary }]}>•</Text>
-              <Text style={[styles.yearsAgoText, { color: isDark ? '#FDE68A' : '#92400E' }]}>
+              <Text style={[styles.yearsAgoText, { color: colors.text }]}>
                 {memory.yearsAgo} Year{memory.yearsAgo > 1 ? 's' : ''} Ago
               </Text>
             </View>
@@ -103,9 +92,9 @@ export const OnThisDayCard: React.FC<OnThisDayCardProps> = ({
         </View>
 
         {memory.isCloseFriendsOnly && (
-          <View style={styles.closeFriendsBadge}>
-            <Star size={10} color="#10B981" fill="#10B981" />
-            <Text style={styles.closeFriendsText}>Close Circle</Text>
+          <View style={[styles.closeFriendsBadge, { backgroundColor: colors.mint }]}>
+            <Star size={10} color={colors.tint} fill={colors.tint} />
+            <Text style={[styles.closeFriendsText, { color: colors.tint }]}>Close Circle</Text>
           </View>
         )}
       </View>
@@ -129,9 +118,10 @@ export const OnThisDayCard: React.FC<OnThisDayCardProps> = ({
       {/* Caption & Author */}
       <View style={styles.contentArea}>
         <View style={styles.authorRow}>
-          <Image
-            source={{ uri: memory.user.avatarUrl }}
-            style={styles.authorAvatar}
+          <ProfileAvatar
+            uri={memory.user.avatarUrl}
+            name={memory.user.displayName}
+            size={24}
           />
           <Text style={[styles.authorName, { color: colors.text }]}>
             {isAuthor ? 'You' : memory.user.displayName}
@@ -142,7 +132,7 @@ export const OnThisDayCard: React.FC<OnThisDayCardProps> = ({
         </View>
 
         <Text style={[styles.captionText, { color: colors.text }]} numberOfLines={3}>
-          "{memory.caption}"
+          &ldquo;{memory.caption}&rdquo;
         </Text>
       </View>
 
@@ -151,10 +141,16 @@ export const OnThisDayCard: React.FC<OnThisDayCardProps> = ({
         <TouchableOpacity
           activeOpacity={0.8}
           onPress={handleShare}
-          style={[styles.shareStoryBtn, { backgroundColor: isShared ? '#10B981' : undefined }]}
+          style={styles.shareStoryBtn}
         >
           <LinearGradient
-            colors={isShared ? (['#10B981', '#059669'] as const) : BrandColors.coralGradient}
+            colors={
+              isShared
+                ? (['#10B981', '#059669'] as const)
+                : isDark
+                ? BrandColors.darkTealGradient
+                : BrandColors.tealGradient
+            }
             start={{ x: 0, y: 0 }}
             end={{ x: 1, y: 1 }}
             style={styles.shareGradient}
@@ -169,7 +165,10 @@ export const OnThisDayCard: React.FC<OnThisDayCardProps> = ({
         {onSendToFriend && (
           <TouchableOpacity
             onPress={() => onSendToFriend(memory)}
-            style={[styles.sendFriendBtn, { borderColor: colors.border, backgroundColor: colors.inputBackground }]}
+            style={[
+              styles.sendFriendBtn,
+              { borderColor: colors.border, backgroundColor: colors.inputBackground },
+            ]}
           >
             <Send size={13} color={colors.text} />
             <Text style={[styles.sendFriendText, { color: colors.text }]}>Send</Text>
@@ -182,22 +181,11 @@ export const OnThisDayCard: React.FC<OnThisDayCardProps> = ({
 
 const styles = StyleSheet.create({
   card: {
-    borderRadius: 24,
-    borderWidth: 1.5,
+    borderRadius: 22,
+    borderWidth: 1,
     overflow: 'hidden',
-    marginBottom: 20,
+    marginBottom: 14,
     marginHorizontal: 16,
-    ...Platform.select({
-      ios: {
-        shadowColor: '#F59E0B',
-        shadowOffset: { width: 0, height: 4 },
-        shadowOpacity: 0.2,
-        shadowRadius: 10,
-      },
-      android: {
-        elevation: 4,
-      },
-    }),
   },
   headerRow: {
     flexDirection: 'row',
@@ -225,7 +213,7 @@ const styles = StyleSheet.create({
     gap: 6,
   },
   mainBadgeText: {
-    fontSize: 12,
+    fontSize: 11.5,
     fontWeight: '900',
     letterSpacing: 0.6,
   },
@@ -245,21 +233,21 @@ const styles = StyleSheet.create({
     flexDirection: 'row',
     alignItems: 'center',
     gap: 4,
-    backgroundColor: 'rgba(16, 185, 129, 0.15)',
     paddingHorizontal: 8,
-    paddingVertical: 3,
-    borderRadius: 12,
+    paddingVertical: 4,
+    borderRadius: 999,
   },
   closeFriendsText: {
     fontSize: 10,
     fontWeight: '800',
-    color: '#10B981',
   },
   mediaContainer: {
-    width: '100%',
-    height: 220,
+    marginHorizontal: 14,
+    height: 200,
+    borderRadius: 16,
+    overflow: 'hidden',
     position: 'relative',
-    backgroundColor: '#000000',
+    backgroundColor: '#101A1B',
   },
   mediaImage: {
     width: '100%',
@@ -268,11 +256,11 @@ const styles = StyleSheet.create({
   locationTag: {
     position: 'absolute',
     bottom: 10,
-    left: 12,
+    left: 10,
     flexDirection: 'row',
     alignItems: 'center',
     gap: 4,
-    backgroundColor: 'rgba(0, 0, 0, 0.6)',
+    backgroundColor: 'rgba(16, 26, 27, 0.72)',
     paddingHorizontal: 8,
     paddingVertical: 4,
     borderRadius: 10,
@@ -291,35 +279,29 @@ const styles = StyleSheet.create({
     gap: 8,
     marginBottom: 8,
   },
-  authorAvatar: {
-    width: 22,
-    height: 22,
-    borderRadius: 11,
-  },
   authorName: {
-    fontSize: 12,
+    fontSize: 12.5,
     fontWeight: '800',
   },
   authorHandle: {
-    fontSize: 11,
+    fontSize: 11.5,
   },
   captionText: {
-    fontSize: 13,
+    fontSize: 13.5,
     lineHeight: 19,
     fontStyle: 'italic',
   },
   actionsRow: {
     flexDirection: 'row',
     alignItems: 'center',
-    justifyContent: 'space-between',
+    gap: 10,
     paddingHorizontal: 16,
     paddingVertical: 12,
-    borderTopWidth: 1,
-    gap: 10,
+    borderTopWidth: StyleSheet.hairlineWidth,
   },
   shareStoryBtn: {
     flex: 1,
-    borderRadius: 14,
+    borderRadius: 999,
     overflow: 'hidden',
   },
   shareGradient: {
@@ -331,20 +313,20 @@ const styles = StyleSheet.create({
   },
   shareBtnText: {
     color: '#FFFFFF',
-    fontSize: 12,
+    fontSize: 12.5,
     fontWeight: '800',
   },
   sendFriendBtn: {
     flexDirection: 'row',
     alignItems: 'center',
-    gap: 6,
+    gap: 5,
     paddingHorizontal: 14,
-    paddingVertical: 9,
-    borderRadius: 14,
+    paddingVertical: 10,
+    borderRadius: 999,
     borderWidth: 1,
   },
   sendFriendText: {
-    fontSize: 12,
+    fontSize: 12.5,
     fontWeight: '700',
   },
 });

@@ -1,34 +1,18 @@
 import React from 'react';
 import {
-  Image,
   Modal,
-  Platform,
   StyleSheet,
   Text,
   TouchableOpacity,
   View,
 } from 'react-native';
 import { LinearGradient } from 'expo-linear-gradient';
-import Animated, {
-  useAnimatedStyle,
-  useSharedValue,
-  withRepeat,
-  withSequence,
-  withSpring,
-  withTiming,
-} from 'react-native-reanimated';
-import {
-  Flame,
-  Heart,
-  Share2,
-  Sparkles,
-  Trophy,
-  X,
-} from 'lucide-react-native';
-import { BrandColors } from '@/constants/Colors';
+import { Flame, Heart, Share2, Trophy, X } from 'lucide-react-native';
 import { useAuth } from '@/context/AuthContext';
 import { useTheme } from '@/context/ThemeContext';
 import { FriendshipMilestone, UserProfile } from '@/types';
+import { ProfileAvatar } from './ProfileAvatar';
+import { TealButton } from './TealButton';
 
 interface MilestoneCelebrationModalProps {
   visible: boolean;
@@ -51,19 +35,18 @@ export const MilestoneCelebrationModal: React.FC<MilestoneCelebrationModalProps>
   const getTierColors = (tier: string): readonly [string, string, ...string[]] => {
     switch (tier) {
       case 'diamond':
-        return ['#38BDF8', '#818CF8', '#C084FC'] as const;
+        return ['#76E4D3', '#16B8AD', '#007F7B'] as const;
       case 'gold':
         return ['#F59E0B', '#FBBF24', '#D97706'] as const;
       case 'silver':
-        return ['#94A3B8', '#CBD5E1', '#64748B'] as const;
+        return ['#16B8AD', '#009E9A', '#007F7B'] as const;
       default:
-        return ['#F97316', '#FB923C', '#C2410C'] as const;
+        return ['#009E9A', '#007F7B'] as const;
     }
   };
 
   const tierColors = getTierColors(milestone.tier);
 
-  // Next milestone calculation
   const getNextMilestoneDays = (current: number) => {
     if (current < 7) return 7;
     if (current < 30) return 30;
@@ -78,39 +61,29 @@ export const MilestoneCelebrationModal: React.FC<MilestoneCelebrationModalProps>
   const handleShareToStory = () => {
     createStory(
       friend.avatarUrl,
-      `🔥 ${milestone.days} Day Streak Milestone with @${friend.username}! ${milestone.badge} ${milestone.title}`,
+      `${milestone.days} Day Streak Milestone with @${friend.username}! ${milestone.badge} ${milestone.title}`,
       false
     );
     onClose();
   };
 
   return (
-    <Modal
-      visible={visible}
-      transparent
-      animationType="fade"
-      onRequestClose={onClose}
-    >
+    <Modal visible={visible} transparent animationType="fade" onRequestClose={onClose}>
       <View style={styles.overlay}>
         <View
           style={[
             styles.card,
-            {
-              backgroundColor: isDark ? '#141624' : '#FFFFFF',
-              borderColor: isDark ? 'rgba(255, 255, 255, 0.12)' : 'rgba(0, 0, 0, 0.08)',
-            },
+            { backgroundColor: colors.card, borderColor: colors.border },
           ]}
         >
-          {/* Radiant Background Aura */}
           <LinearGradient
             colors={[
-              isDark ? 'rgba(245, 158, 11, 0.18)' : 'rgba(254, 243, 199, 0.7)',
+              isDark ? 'rgba(22, 184, 173, 0.16)' : 'rgba(221, 248, 241, 0.75)',
               'transparent',
             ]}
             style={StyleSheet.absoluteFill}
           />
 
-          {/* Close button */}
           <TouchableOpacity
             onPress={onClose}
             style={[styles.closeBtn, { backgroundColor: colors.inputBackground }]}
@@ -120,7 +93,6 @@ export const MilestoneCelebrationModal: React.FC<MilestoneCelebrationModalProps>
             <X size={16} color={colors.text} />
           </TouchableOpacity>
 
-          {/* Big Milestone Badge Ring */}
           <View style={styles.badgeWrapper}>
             <LinearGradient
               colors={tierColors}
@@ -132,17 +104,25 @@ export const MilestoneCelebrationModal: React.FC<MilestoneCelebrationModalProps>
                 <Text style={styles.badgeEmoji}>{milestone.badge}</Text>
               </View>
             </LinearGradient>
-            <View style={styles.trophyPill}>
-              <Trophy size={11} color="#FFFFFF" />
-              <Text style={styles.trophyPillText}>{milestone.tier.toUpperCase()}</Text>
+            <View
+              style={[
+                styles.trophyPill,
+                { backgroundColor: colors.card, borderColor: colors.tint },
+              ]}
+            >
+              <Trophy size={11} color={colors.tint} />
+              <Text style={[styles.trophyPillText, { color: colors.tint }]}>
+                {milestone.tier.toUpperCase()}
+              </Text>
             </View>
           </View>
 
-          {/* Milestone Title & Days */}
           <View style={styles.titleSection}>
             <View style={styles.streakDaysRow}>
               <Flame size={20} color="#F59E0B" fill="#F59E0B" />
-              <Text style={styles.streakDaysNumber}>{milestone.days} DAYS</Text>
+              <Text style={[styles.streakDaysNumber, { color: colors.tint }]}>
+                {milestone.days} DAYS
+              </Text>
             </View>
             <Text style={[styles.milestoneTitle, { color: colors.text }]}>
               {milestone.title}
@@ -152,38 +132,35 @@ export const MilestoneCelebrationModal: React.FC<MilestoneCelebrationModalProps>
             </Text>
           </View>
 
-          {/* Connected Friend Avatars */}
           <View style={styles.connectedAvatarsRow}>
             <View style={styles.avatarItem}>
-              {user?.avatarUrl && !user.avatarUrl.includes('534528741775') ? (
-                <Image
-                  source={{ uri: user.avatarUrl }}
-                  style={styles.avatarImg}
-                />
-              ) : (
-                <View style={[styles.avatarImg, { backgroundColor: '#F1F5F9', alignItems: 'center', justifyContent: 'center' }]}>
-                  <Text style={{ fontSize: 16, fontWeight: '800', color: BrandColors.primaryCoral }}>
-                    {(user?.displayName || user?.username || 'P').charAt(0).toUpperCase()}
-                  </Text>
-                </View>
-              )}
+              <ProfileAvatar
+                uri={user?.avatarUrl}
+                name={user?.displayName || 'You'}
+                size={48}
+                showRing
+              />
               <Text style={[styles.avatarName, { color: colors.text }]}>You</Text>
             </View>
 
             <View style={styles.avatarConnector}>
-              <LinearGradient
-                colors={tierColors}
-                style={styles.connectorLine}
-              />
-              <View style={[styles.connectorHeart, { backgroundColor: isDark ? '#141624' : '#FFFFFF' }]}>
-                <Heart size={14} color="#FF4D8D" fill="#FF4D8D" />
+              <LinearGradient colors={tierColors} style={styles.connectorLine} />
+              <View
+                style={[
+                  styles.connectorHeart,
+                  { backgroundColor: colors.card, borderColor: colors.tint },
+                ]}
+              >
+                <Heart size={13} color={colors.tint} fill={colors.tint} />
               </View>
             </View>
 
             <View style={styles.avatarItem}>
-              <Image
-                source={{ uri: friend.avatarUrl }}
-                style={styles.avatarImg}
+              <ProfileAvatar
+                uri={friend.avatarUrl}
+                name={friend.displayName}
+                size={48}
+                showRing
               />
               <Text style={[styles.avatarName, { color: colors.text }]} numberOfLines={1}>
                 {friend.displayName.split(' ')[0]}
@@ -191,8 +168,12 @@ export const MilestoneCelebrationModal: React.FC<MilestoneCelebrationModalProps>
             </View>
           </View>
 
-          {/* Next Goal Progress Bar */}
-          <View style={[styles.progressCard, { backgroundColor: isDark ? 'rgba(255,255,255,0.05)' : '#F8FAFC' }]}>
+          <View
+            style={[
+              styles.progressCard,
+              { backgroundColor: colors.lightMint, borderColor: colors.border },
+            ]}
+          >
             <View style={styles.progressHeader}>
               <Text style={[styles.progressTitle, { color: colors.textSecondary }]}>
                 Next Milestone: {nextDays} Days
@@ -201,7 +182,7 @@ export const MilestoneCelebrationModal: React.FC<MilestoneCelebrationModalProps>
                 {milestone.days}/{nextDays}d
               </Text>
             </View>
-            <View style={[styles.progressBarTrack, { backgroundColor: isDark ? 'rgba(255,255,255,0.1)' : '#E2E8F0' }]}>
+            <View style={[styles.progressBarTrack, { backgroundColor: colors.mint }]}>
               <LinearGradient
                 colors={tierColors}
                 start={{ x: 0, y: 0 }}
@@ -211,30 +192,21 @@ export const MilestoneCelebrationModal: React.FC<MilestoneCelebrationModalProps>
             </View>
           </View>
 
-          {/* Action Buttons */}
           <View style={styles.actionsRow}>
-            <TouchableOpacity
-              activeOpacity={0.8}
+            <TealButton
+              title="Share Achievement"
               onPress={handleShareToStory}
-              style={styles.primaryBtn}
-            >
-              <LinearGradient
-                colors={BrandColors.coralGradient}
-                start={{ x: 0, y: 0 }}
-                end={{ x: 1, y: 1 }}
-                style={styles.btnGradient}
-              >
-                <Share2 size={16} color="#FFFFFF" />
-                <Text style={styles.btnText}>Share Achievement</Text>
-              </LinearGradient>
-            </TouchableOpacity>
-
-            <TouchableOpacity
+              fullWidth
+              size="lg"
+              icon={<Share2 size={15} color="#FFFFFF" />}
+            />
+            <TealButton
+              title="Keep Connected"
+              variant="outline"
               onPress={onClose}
-              style={[styles.secondaryBtn, { borderColor: colors.border }]}
-            >
-              <Text style={[styles.secondaryBtnText, { color: colors.text }]}>Keep Connected 🔥</Text>
-            </TouchableOpacity>
+              fullWidth
+              size="md"
+            />
           </View>
         </View>
       </View>
@@ -245,7 +217,7 @@ export const MilestoneCelebrationModal: React.FC<MilestoneCelebrationModalProps>
 const styles = StyleSheet.create({
   overlay: {
     flex: 1,
-    backgroundColor: 'rgba(0, 0, 0, 0.75)',
+    backgroundColor: 'rgba(16, 26, 27, 0.75)',
     justifyContent: 'center',
     alignItems: 'center',
     padding: 24,
@@ -253,28 +225,17 @@ const styles = StyleSheet.create({
   card: {
     width: '100%',
     maxWidth: 360,
-    borderRadius: 32,
-    borderWidth: 1.5,
+    borderRadius: 28,
+    borderWidth: 1,
     padding: 24,
     alignItems: 'center',
     overflow: 'hidden',
     position: 'relative',
-    ...Platform.select({
-      ios: {
-        shadowColor: '#F59E0B',
-        shadowOffset: { width: 0, height: 8 },
-        shadowOpacity: 0.3,
-        shadowRadius: 16,
-      },
-      android: {
-        elevation: 8,
-      },
-    }),
   },
   closeBtn: {
     position: 'absolute',
-    top: 18,
-    right: 18,
+    top: 16,
+    right: 16,
     width: 32,
     height: 32,
     borderRadius: 16,
@@ -290,9 +251,9 @@ const styles = StyleSheet.create({
     position: 'relative',
   },
   badgeOuterRing: {
-    width: 90,
-    height: 90,
-    borderRadius: 45,
+    width: 88,
+    height: 88,
+    borderRadius: 44,
     padding: 4,
     alignItems: 'center',
     justifyContent: 'center',
@@ -300,13 +261,13 @@ const styles = StyleSheet.create({
   badgeInnerCircle: {
     width: '100%',
     height: '100%',
-    borderRadius: 42,
-    backgroundColor: 'rgba(0, 0, 0, 0.4)',
+    borderRadius: 40,
+    backgroundColor: 'rgba(16, 26, 27, 0.35)',
     alignItems: 'center',
     justifyContent: 'center',
   },
   badgeEmoji: {
-    fontSize: 40,
+    fontSize: 38,
   },
   trophyPill: {
     position: 'absolute',
@@ -314,34 +275,30 @@ const styles = StyleSheet.create({
     flexDirection: 'row',
     alignItems: 'center',
     gap: 4,
-    backgroundColor: '#0F172A',
     paddingHorizontal: 10,
     paddingVertical: 3,
-    borderRadius: 10,
+    borderRadius: 999,
     borderWidth: 1,
-    borderColor: '#F59E0B',
   },
   trophyPillText: {
-    color: '#F59E0B',
     fontSize: 9,
     fontWeight: '900',
     letterSpacing: 0.5,
   },
   titleSection: {
     alignItems: 'center',
-    marginBottom: 20,
+    marginBottom: 18,
   },
   streakDaysRow: {
     flexDirection: 'row',
     alignItems: 'center',
     gap: 6,
-    marginBottom: 6,
+    marginBottom: 4,
   },
   streakDaysNumber: {
     fontSize: 22,
     fontWeight: '900',
-    color: '#F59E0B',
-    letterSpacing: 0.8,
+    letterSpacing: 0.5,
   },
   milestoneTitle: {
     fontSize: 19,
@@ -350,7 +307,7 @@ const styles = StyleSheet.create({
     marginBottom: 6,
   },
   milestoneDesc: {
-    fontSize: 12,
+    fontSize: 12.5,
     fontWeight: '500',
     textAlign: 'center',
     lineHeight: 18,
@@ -360,24 +317,17 @@ const styles = StyleSheet.create({
     flexDirection: 'row',
     alignItems: 'center',
     justifyContent: 'center',
-    gap: 16,
-    marginBottom: 20,
+    gap: 14,
+    marginBottom: 18,
     width: '100%',
   },
   avatarItem: {
     alignItems: 'center',
-    gap: 4,
-    width: 60,
-  },
-  avatarImg: {
-    width: 50,
-    height: 50,
-    borderRadius: 25,
-    borderWidth: 2,
-    borderColor: '#F59E0B',
+    gap: 5,
+    width: 64,
   },
   avatarName: {
-    fontSize: 11,
+    fontSize: 11.5,
     fontWeight: '700',
     textAlign: 'center',
   },
@@ -401,13 +351,13 @@ const styles = StyleSheet.create({
     alignItems: 'center',
     justifyContent: 'center',
     borderWidth: 1,
-    borderColor: '#FF4D8D',
   },
   progressCard: {
     width: '100%',
     borderRadius: 16,
+    borderWidth: 1,
     padding: 12,
-    marginBottom: 20,
+    marginBottom: 18,
   },
   progressHeader: {
     flexDirection: 'row',
@@ -416,11 +366,11 @@ const styles = StyleSheet.create({
     marginBottom: 8,
   },
   progressTitle: {
-    fontSize: 11,
+    fontSize: 11.5,
     fontWeight: '600',
   },
   progressPercent: {
-    fontSize: 11,
+    fontSize: 11.5,
     fontWeight: '800',
   },
   progressBarTrack: {
@@ -436,34 +386,5 @@ const styles = StyleSheet.create({
   actionsRow: {
     width: '100%',
     gap: 10,
-  },
-  primaryBtn: {
-    width: '100%',
-    borderRadius: 16,
-    overflow: 'hidden',
-  },
-  btnGradient: {
-    flexDirection: 'row',
-    alignItems: 'center',
-    justifyContent: 'center',
-    gap: 8,
-    paddingVertical: 13,
-  },
-  btnText: {
-    color: '#FFFFFF',
-    fontSize: 14,
-    fontWeight: '800',
-  },
-  secondaryBtn: {
-    width: '100%',
-    paddingVertical: 11,
-    borderRadius: 16,
-    alignItems: 'center',
-    justifyContent: 'center',
-    borderWidth: 1,
-  },
-  secondaryBtnText: {
-    fontSize: 13,
-    fontWeight: '700',
   },
 });
